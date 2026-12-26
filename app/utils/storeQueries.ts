@@ -24,6 +24,7 @@
 // stock, the recent-viewers count -- is fetched client-side, uncached,
 // instead of being cached here (see app/components/LiveStock.tsx).
 import { unstable_cache } from "next/cache";
+import { pickBlogProductIds, type MatchableProduct } from "@/app/utils/blogProducts";
 import { supabaseAdmin as supabase } from "@/app/utils/supabaseAdmin";
 import { attachThumbUrls, getThumbUrl } from "@/app/utils/imageThumb";
 import { tallyUnitsSold } from "@/app/utils/orderTally";
@@ -780,6 +781,30 @@ export const getBlogPostBySlug = unstable_cache(
   // "products") needs to bust this cache entry too, not just a blog edit.
   { tags: ["blog", "products"], revalidate: 86400 }
 );
+
+// Fallback "shop" products for a post with none linked (see blogProducts.ts).
+// The candidate list is one narrow cached read shared by every post, so
+// crawlers walking the whole blog don't cost a catalogue scan per page.
+const getBlogMatchCandidates = unstable_cache(
+  async (): Promise<MatchableProduct[]> => {
+    try {
+      const { data, error } = await supabase.from("products").select("id, name, category, inventory").eq("hidden", false);
+      if (error || !data) return [];
+      return data;
+    } catch {
+      return [];
+    }
+  },
+  ["blog-match-candidates"],
+  { tags: ["products"], revalidate: 86400 }
+);
+
+export async function getBlogFallbackProducts(post: Pick<BlogPost, "title" | "category" | "keywords">) {
+  const [candidates, hiddenCategories] = await Promise.all([getBlogMatchCandidates(), getHiddenCategoryNames()]);
+  const hidden = new Set<string>(hiddenCategories);
+  const ids = pickBlogProductIds(post, candidates.filter((p) => !p.category || !hidden.has(p.category)));
+  return ids.length > 0 ? getProductsByIds(ids) : [];
+}
 
 // Every approved slug, for sitemap.ts -- not cached (built once per sitemap
 // request, which is infrequent crawler/owner traffic, not a hot storefront

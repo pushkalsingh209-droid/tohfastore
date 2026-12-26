@@ -5,11 +5,12 @@
 // product-grid width -- this is prose, not a catalog section.
 export const dynamic = "force-dynamic";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getBlogPostBySlug, getApprovedBlogPosts } from "@/app/utils/storeQueries";
+import { getBlogPostBySlug, getApprovedBlogPosts, getBlogFallbackProducts } from "@/app/utils/storeQueries";
 import { splitParagraphs, keywordsToHashtags } from "@/app/utils/blogContent";
 import { DEFAULT_OG_IMAGE } from "@/app/utils/seo";
 import { productHref } from "@/app/utils/slug";
@@ -17,6 +18,8 @@ import BlogPostGallery from "@/app/components/BlogPostGallery";
 import ProductCard from "@/app/components/ProductCard";
 import ShareButtons from "@/app/components/ShareButtons";
 import BlogInstagramPostGenerator from "@/app/components/BlogInstagramPostGenerator";
+import BlogProductClicks from "@/app/components/BlogProductClicks";
+import PriceDisplay from "@/app/components/PriceDisplay";
 
 // A writer's own title ("Dakshina Kali") often isn't what ranks best in
 // search -- meta_title/meta_description (migration 0067) let an admin set
@@ -65,6 +68,17 @@ export default async function BlogPostPage({
   const keywords = post.keywords ?? []; // see generateMetadata: stale cache entries lack it
 
   const paragraphs = splitParagraphs(post.body);
+
+  // Admin-linked products win; otherwise match on the post's own words. The
+  // heading differs because matched products aren't "in this post".
+  const linked = post.linkedProducts ?? [];
+  const shopProducts = linked.length > 0 ? linked : await getBlogFallbackProducts(post);
+  const shopHeading =
+    linked.length === 0 ? "You May Also Like" : linked.length > 1 ? "Shop the Pieces in This Post" : "Shop This Piece";
+  // Most readers never reach the grid under the article, so one product also
+  // sits after the second paragraph (or the last, for a shorter post).
+  const featured = shopProducts.find((p) => (p.inventory ?? 0) > 0) ?? shopProducts[0];
+  const featuredAfter = Math.min(1, paragraphs.length - 1);
 
   // Same category first (the more relevant signal when one exists), then
   // fills with the most recent other posts -- always excluding this one.
@@ -159,15 +173,57 @@ export default async function BlogPostPage({
       <BlogPostGallery coverUrl={post.cover_image_url} images={post.images} title={post.title}>
         <div className="space-y-4 mb-10">
           {paragraphs.map((para, i) => (
-            <p key={i} className="text-sm sm:text-base text-muted leading-relaxed">
-              {para}
-            </p>
+            <Fragment key={i}>
+              <p className="text-sm sm:text-base text-muted leading-relaxed">
+                {para}
+              </p>
+              {i === featuredAfter && featured && (
+                <BlogProductClicks postSlug={post.slug} placement="inline">
+                  <Link
+                    href={productHref(featured)}
+                    // Phone first: two columns only, so the name keeps its
+                    // width at 320px; the whole card is the tap target.
+                    className="flex items-center gap-3 sm:gap-4 bg-surface border border-border rounded-lg p-3 shadow-sm hover:border-accent-soft-border hover:shadow transition"
+                  >
+                    {(featured.thumb_url || featured.image_url) && (
+                      <span className="relative shrink-0 w-20 h-20 rounded overflow-hidden bg-surface-2">
+                        <Image
+                          src={featured.thumb_url || featured.image_url || ""}
+                          alt={featured.name ?? ""}
+                          fill
+                          sizes="80px"
+                          className="object-cover"
+                        />
+                      </span>
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-serif text-fg line-clamp-2">{featured.name}</span>
+                      <PriceDisplay price={Number(featured.price)} category={featured.category} />
+                      <span className="block mt-1 text-xs font-semibold uppercase tracking-wider text-link">View product &rarr;</span>
+                    </span>
+                  </Link>
+                </BlogProductClicks>
+              )}
+            </Fragment>
           ))}
         </div>
       </BlogPostGallery>
 
+      {shopProducts.length > 0 && (
+        <div className="mb-10 border-t border-border pt-10">
+          <h2 className="text-lg font-serif text-fg mb-5">{shopHeading}</h2>
+          <BlogProductClicks postSlug={post.slug} placement="grid">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              {shopProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </BlogProductClicks>
+        </div>
+      )}
+
       {keywords.length > 0 && (
-        <div className="mb-10 -mt-4">
+        <div className="mb-10">
           <p className="text-[10px] uppercase tracking-wider font-semibold text-faint mb-2">Keywords</p>
           <ul className="flex flex-wrap gap-2 mb-3">
             {keywords.map((keyword) => (
@@ -182,19 +238,6 @@ export default async function BlogPostPage({
           <p className="text-xs text-faint leading-relaxed break-words">
             {keywordsToHashtags(keywords).join(" ")}
           </p>
-        </div>
-      )}
-
-      {post.linkedProducts && post.linkedProducts.length > 0 && (
-        <div className="mb-10 border-t border-border pt-10">
-          <h2 className="text-lg font-serif text-fg mb-5">
-            {post.linkedProducts.length > 1 ? "Shop the Pieces in This Post" : "Shop This Piece"}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {post.linkedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
         </div>
       )}
 
