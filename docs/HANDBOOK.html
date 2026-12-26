@@ -904,7 +904,7 @@ docs/                        HANDBOOK.html (this -- the full reference; also ser
                              ENGINEERING-OVERVIEW.html (served live at /engineering, the redacted
                              public counterpart to this file -- see app/engineering/route.ts),
                              DESIGN-*.md, IMPROVEMENTS.md
-.claude/skills/              audit-perf.md, audit-security.md, refactor.md</code></pre>
+.claude/skills/&lt;name&gt;/    add-migration, audit-perf, audit-security, handbook-lookup, refactor, ship-batch</code></pre>
 
   <h3 id="dev-style">Code style &mdash; match the surrounding file</h3>
   <ul>
@@ -2023,6 +2023,9 @@ optimizer. (IMPROVEMENTS.md #9 is closed as won&rsquo;t-do.)</p>
 <tr><td><code>/blog/[slug]</code></td><td>app/blog/[slug]/page.tsx</td><td><code>force-dynamic</code>, same reasoning as above</td><td>One blog post. Narrow <code>max-w-2xl</code> reading column (prose, not a product grid like <code>/guides/[slug]</code>) &mdash; right under the byline, <code>ShareButtons</code> + <code>BlogInstagramPostGenerator</code> (both new, added 2026-09-15) let a reader share the post or generate a branded Instagram/Facebook image for it. Then cover photo, body (paragraphs split on blank lines via <code>splitParagraphs</code>), any additional photos in a small grid, all rendered through <code>BlogPostGallery</code> (below). When the post has linked products (0066), a &ldquo;Shop This Piece&rdquo;/&ldquo;Shop the Pieces in This Post&rdquo; section reuses <code>&lt;ProductCard&gt;</code> as-is. Below the body, a <strong>Keywords</strong> block (pills, then the derived hashtag line) renders when <code>keywords</code> is non-empty (0068); the same list is emitted as <code>&lt;meta name="keywords"&gt;</code> and BlogPosting <code>keywords</code> JSON-LD, and feeds the Instagram caption (max 8 post hashtags after <code>#TOHFA #TOHFACRAFTS #Blog</code>). The page reads <code>post.keywords ?? []</code> because <code>unstable_cache</code> can return an entry written before the migration. A &ldquo;More From the Blog&rdquo; section (same category first, then most recent, capped at 3, excluding the current post) is real internal linking between posts, added 2026-09-15 alongside the product-links/SEO batch. <code>&lt;title&gt;</code>/description use <code>meta_title</code>/<code>meta_description</code> (0067) when an admin has set them, else the same auto-generated versions this page always used. <code>Article</code> (incl. <code>dateModified</code> and, when linked products exist, a <code>mentions</code> array pointing at each product's own page) + <code>BreadcrumbList</code> JSON-LD. Unknown/unapproved slug &rarr; real 404 (<code>notFound()</code>), unlike <code>/guides/[slug]</code>'s soft-404 (a guide's own slugs are all hardcoded and known-good, so an unknown one there really is a broken link; a blog slug is user-submitted).</td></tr>
 <tr><td><code>/blog/submit</code></td><td>app/blog/submit/page.tsx (server, <code>noindex</code> metadata only) + app/components/BlogSubmitForm.tsx (client)</td><td>static shell, client form</td><td>Public submission form (new, added 2026-09-15) &mdash; no login, same posture as every other public form in this codebase. Single-column, mobile-first: title, name, optional email, optional category, optional excerpt, body (with a live character count), a <code>BlogPhotoPicker</code> cover-photo slot, and up to 4 more via a second picker. Posts to <code>/api/blog/submit</code>; always lands in the admin Blog tab's queue, never live until approved.</td></tr>
 <tr><td><code>/blog/rss.xml</code></td><td>app/blog/rss.xml/route.ts</td><td>route handler (XML, not a page)</td><td>Standard RSS 2.0 feed for the Blog section (new, added 2026-09-15) &mdash; the 20 most recent approved posts, re-shaped from the same <code>getApprovedBlogPosts()</code> the <code>/blog</code> index itself renders from (not a second source of truth), same escape/CDATA-helper pattern as <code>/api/google-merchant-feed</code>. <code>/blog</code>'s metadata advertises it via the standard <code>&lt;link rel="alternate" type="application/rss+xml"&gt;</code> tag (feed readers auto-discover this) plus a small text link at the bottom of the page. <code>Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400</code> (a feed reader polls on its own schedule, not per-visitor traffic).</td></tr>
+<tr><td><code>/deity/[slug]</code></td><td>app/deity/[slug]/page.tsx</td><td><code>force-dynamic</code> over cached reads</td><td>Every piece for one deity across categories, matched on product name (<code>app/utils/shop.ts</code>). Linked from the home-page tiles.</td></tr>
+<tr><td><code>/gift-finder</code></td><td>app/gift-finder/page.tsx</td><td><code>force-dynamic</code></td><td>Plain GET form (occasion, recipient, budget), no client JS. Budget and stock are strict; the other two only rank (<code>app/utils/giftFinder.ts</code>).</td></tr>
+<tr><td><code>/festivals</code></td><td>app/festivals/page.tsx</td><td><code>force-dynamic</code></td><td>Next-festival countdown, then any year 2027&ndash;2040 (<code>?year=&amp;tag=</code>). Days, tags, product words and article slugs live in <code>app/utils/festivals.ts</code>; dates in the generated <code>festivalDates.ts</code> (<code>node scripts/generate-festival-dates.mjs</code>).</td></tr>
 <tr><td><code>/wishlist</code></td><td>app/wishlist/page.tsx</td><td>client</td><td>localStorage-backed wishlist grid. &ldquo;Share Wishlist&rdquo;/&ldquo;Copy Link&rdquo; build a <code>/wishlist/shared?ids=&hellip;</code> link.</td></tr>
 <tr><td><code>/wishlist/shared</code></td><td>app/wishlist/shared/page.tsx</td><td><code>force-dynamic</code> over <code>unstable_cache</code>'d reads, same reasoning as <code>/spotlight</code></td><td>A read-only view of someone else's wishlist -- re-fetches live product data for the <code>?ids=</code> in the URL via <code>getProductsByIds</code> rather than trusting anything client-supplied; reuses <code>&lt;ProductCard&gt;</code> so Add to Cart / add to the viewer's own wishlist work right from here. <code>noindex</code> (one-off shared links, not meant for search discovery). Empty/all-hidden id list &rarr; a &ldquo;this link isn't showing anything&rdquo; panel, still 200. Its own <code>?ids=</code> parser is the shared <code>parseIdsParam</code> (added 2026-09-13, pulled out once <code>/compare</code> below needed the identical rule).</td></tr>
 <tr><td><code>/compare</code></td><td>app/compare/page.tsx</td><td><code>force-dynamic</code>, same reasoning as <code>/wishlist/shared</code></td><td>Product Comparison Tool (IMPROVEMENTS.md Tier 1 Marketing #5, added 2026-09-13) &mdash; <code>?ids=1,5,12</code>, exactly the backlog item's own spec'd route shape. Same &ldquo;re-fetch fresh data, never trust the client&rdquo; pattern as <code>/wishlist/shared</code>: <code>getProductsByIds</code> for the products (capped at <code>MAX_COMPARE_ITEMS</code> = 4, silently slicing a longer id list rather than erroring) + new <code>getRatingSummaries</code> for per-product review averages. Renders a side-by-side table (price, rating, category, stock, material, colour, weight, height, depth, breadth, Add to Cart) with the cheapest price and highest rating cell highlighted (<code>bestValueIndex</code>, <code>productComparison.ts</code> &mdash; a tie or an all-null row highlights nothing). Reuses <code>PriceDisplay</code>/<code>StockStatusBadge</code>/<code>AddToCartButton</code> as-is, no new purchase-path code. <code>noindex</code> (a working view, not meant for search discovery). Empty id list &rarr; a &ldquo;nothing to compare yet&rdquo; panel, still 200.</td></tr>
@@ -2951,7 +2954,7 @@ OTPs going out) is visible immediately instead of via customer complaints.</p>
 |- AGENT.md                  hard safety boundaries + refactor discipline
 |- IMPROVEMENTS.md           optimisation backlog (Done + Active)
 |- .github/workflows/ci.yml  tsc + npm test + next build on push/PR
-|- .claude/skills/           audit-perf.md, audit-security.md, refactor.md (SOPs)
+|- .claude/skills/&lt;name&gt;/    SKILL.md: add-migration, audit-perf, audit-security, handbook-lookup, refactor, ship-batch
 |- next.config.ts            CSP + security headers, image config (unoptimized, remotePatterns)
 |- proxy.ts                  edge middleware: admin auth + CSRF guard + real-status redirects/404s
 |- vercel.json               2 daily crons
@@ -3186,6 +3189,14 @@ one shared constant over a &ldquo;keep in sync&rdquo; comment;
       order (fail closed).</li>
 </ul>
 
+<h3>Add a festival or gifting day</h3>
+<ol class="steps">
+  <li>Add it to <code>FESTIVALS</code> in <code>app/utils/festivals.ts</code> (tags, product words, article slugs).</li>
+  <li>Add its date rule to <code>scripts/generate-festival-dates.mjs</code> and re-run it. Put one-off corrections in
+      <code>PUBLISHED</code>, not in the generated file.</li>
+  <li>A day of mourning goes in <code>SOLEMN</code>, so no products appear beside it.</li>
+</ol>
+
 <h3>Every batch: ship, then sync the docs</h3>
 <ol class="steps">
   <li>Group related changes; keep the diff surgical. <strong>One PR open at a time</strong> &mdash; merge and
@@ -3233,6 +3244,34 @@ Newest first.</p>
 <div class="x"><table>
 <thead><tr><th style="white-space:nowrap">When (IST)</th><th>Batch</th><th>Changes</th><th>Files</th><th>Verified</th></tr></thead>
 <tbody>
+<tr>
+  <td><code>2026-12-26<br>&mdash;</code></td>
+  <td><strong>Festivals: all faiths, holidays, gifting days (PR #196)</strong></td>
+  <td>Calendar widened from 15 Hindu festivals to 54 days with faith / National Holiday / Gazetted Holiday / Gifting Day tags and a filter. Each day links an article and recommends pieces; where none match, chess sets and board games change per visit. Good Friday and Ashura show <strong>no products</strong>, on the calendar or their articles (<code>isSolemn</code>). 51 articles (ids 121&ndash;171) were inserted pending and then approved by the owner.</td>
+  <td>app/festivals &middot; app/blog/[slug] &middot; app/utils/{festivals,festivalDates,storeQueries}.ts &middot; scripts/generate-festival-dates.mjs</td>
+  <td>tsc, 606 tests, build, eslint; article pages and calendar loaded from a local server. Dates beyond spot checks unverified.</td>
+</tr>
+<tr>
+  <td><code>2026-12-26<br>&mdash;</code></td>
+  <td><strong>Discovery features (PR #195)</strong></td>
+  <td>Shop by Deity (home tiles + <code>/deity/[slug]</code>), <code>/gift-finder</code>, a to-scale &ldquo;How big is it?&rdquo; outline on product pages, reading time + jump links on long posts, and <code>/festivals</code> (next-festival countdown, years 2027&ndash;2040, dates calculated not transcribed). Matching is by product name. One cached candidate read (<code>shop-candidates</code>) serves all of them.</td>
+  <td>app/{deity,gift-finder,festivals} &middot; app/components/{ShopByDeity,SizeGuide,ProductGrid}.tsx &middot; app/utils/{shop,giftFinder,sizeGuide,festivals}.ts</td>
+  <td>tsc, 601 tests, build, eslint; phone-width screenshots. Calculated dates matched all 15 known 2024 and 14 of 15 known 2025 festival dates.</td>
+</tr>
+<tr>
+  <td><code>2026-12-26<br>&mdash;</code></td>
+  <td><strong>Blog posts sell more (PRs #192&ndash;#194)</strong><br>(owner: blogs popular, products not viewed)</td>
+  <td>Product marquee under the heading; carousel after the second paragraph (phone: auto-sliding swipe row that pauses on touch, off screen and under reduced motion; laptop: batches of six), topped up with &ldquo;Related&rdquo; pieces; keywords moved below products; GA4 <code>blog_product_click</code>.</td>
+  <td>app/blog/[slug] &middot; app/components/{BlogProductCarousel,BlogProductClicks}.tsx &middot; app/utils/blogProducts.ts</td>
+  <td>tsc, tests, build, eslint; headless-browser screenshots and scroll test. GA event not confirmed in Analytics; touch pause not tried on a real phone.</td>
+</tr>
+<tr>
+  <td><code>2026-12-26<br>&mdash;</code></td>
+  <td><strong>Claude skills restructure (PR #191)</strong></td>
+  <td>Skills moved to <code>.claude/skills/&lt;name&gt;/SKILL.md</code>; added <code>handbook-lookup</code>, <code>ship-batch</code>, <code>add-migration</code>; <code>CLAUDE.md</code> trimmed. No app code.</td>
+  <td>.claude/skills &middot; CLAUDE.md &middot; AGENTS.md &middot; AGENT.md</td>
+  <td>tsc, tests, build.</td>
+</tr>
 <tr>
   <td><code>2026-11-12<br>&mdash;</code></td>
   <td><strong>Vacation mode + per-category enquiry-only (PR #189)</strong><br>(owner: &ldquo;I am out of station 15 Nov&ndash;1 Dec&hellip; make products enquiry only and give an option in backend to make a category enquiry only&rdquo;)</td>
