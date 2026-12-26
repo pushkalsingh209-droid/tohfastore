@@ -141,7 +141,7 @@ that raises a metered quota or needs a paid plan requires owner sign-off (§4).
 2. **RLS** — never loosen; new tables RLS-on, no anon policy.
 3. **Paid services / quotas** — owner sign-off (💰 items in `IMPROVEMENTS.md`).
 4. **Secrets** — never print/commit env values; missing security config must fail closed.
-5. **One PR at a time**, and the Handbook Change-log row lands *before* merge.
+5. **One PR at a time**; docs (including the Change-log row) are synced *after* the merge.
 
 ## Keeping this current
 

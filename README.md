@@ -34,7 +34,7 @@ CI (`.github/workflows/ci.yml`, check name `verify`) runs `tsc` + `npm test` + `
 | Follow the working agreement (batch → verify → document → deploy) and code style | [`CLAUDE.md`](CLAUDE.md) |
 | See the optimisation backlog (active) / what already shipped | [`IMPROVEMENTS.md`](IMPROVEMENTS.md) / [`docs/IMPROVEMENTS-ARCHIVE.md`](docs/IMPROVEMENTS-ARCHIVE.md) |
 | Read the design record for a specific subsystem | `docs/DESIGN-*.md` (theming, COD, stock reservation, checkout machine, admin split, bootstrap context) |
-| Run an audit or refactor | `.claude/skills/` (`audit-perf`, `audit-security`, `refactor`) |
+| Run an audit or refactor | `.claude/skills/<name>/SKILL.md` (`audit-perf`, `audit-security`, `refactor`) |
 
 `docs/ARCHITECTURE.html` is only a redirect stub to the handbook. `docs/history/` holds old implementation summaries. `docs/PROJECT-STORY.html`,
 `ENGINEERING-OVERVIEW.html` and `docs/history/` are narrative/history,

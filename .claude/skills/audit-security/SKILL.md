@@ -7,7 +7,7 @@ description: On-demand vulnerability & dependency audit SOP for the TOHFA storef
 
 # SOP: security & dependency audit
 
-Read `docs/HANDBOOK.html` §6 (RLS), §12 (checkout), §22 (security summary) first.
+Read the `rls`, `checkout` and `security` sections (`handbook-lookup` skill) first.
 This is a defensive audit of the team's own app — in scope.
 
 ## 1. RLS / data perimeter
@@ -76,12 +76,8 @@ only read the migrations.
 
 ## 8. Docs sync & recommend (after the deploy — never a deploy gate)
 
-Do this *after* the code PR is merged, in a separate docs-only PR (see `CLAUDE.md` step 4).
-Never hold a deploy for it.
+After the merge, follow [docs-sync.md](../ship-batch/docs-sync.md).
 
-- `docs/HANDBOOK.html`: affected sections + dated **Change log** row; check the §27
-  playbook if a new kind of thing was added. Re-strip the skeleton, re-publish the
-  artifact (`url`).
 - `IMPROVEMENTS.md`: shipped → top of `docs/IMPROVEMENTS-ARCHIVE.md`; findings → Active with tier + 💰/⚠️ flags.
 - End with a prioritised remediation list (severity × exploitability), deferred items and
   why, and any dependency upgrades to schedule.
