@@ -1,4 +1,4 @@
-// Calculates Hindu festival dates and writes app/utils/festivalDates.ts.
+// Calculates festival dates of the major faiths and writes app/utils/festivalDates.ts.
 //   node scripts/generate-festival-dates.mjs
 //
 // Why generated and checked in, not computed per request or typed by hand:
@@ -94,6 +94,11 @@ const FESTIVALS = [
   ["karva-chauth", 6, 19, 20.5],
   ["dhanteras", 6, 28, 18.5],
   ["diwali", 6, 30, 18.5],
+  ["bhai-dooj", 7, 2, 13.5],
+  ["chhath", 7, 6, 18],
+  ["guru-nanak-jayanti", 7, 15, 10],
+  ["mahavir-jayanti", 0, 13, 10],
+  ["buddha-purnima", 1, 15, 10],
 ];
 
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -122,6 +127,90 @@ export function festivalDates(year) {
   return found;
 }
 
+// The day the sun enters a sidereal sign (IST); after sunset counts as the next.
+function sankranti(year, month, target) {
+  for (let ms = Date.UTC(year, month, 1); ms < Date.UTC(year, month + 2, 1); ms += 3600000) {
+    const before = norm(sunLongitude(ms - 3600000) - ayanamsa(ms) - target);
+    if (norm(sunLongitude(ms) - ayanamsa(ms) - target) < 1 && before > 359) return iso(ms + (5.5 + 6) * 3600000);
+  }
+}
+
+// Thiruvonam: the moon in Shravana while the sun is in Leo (Chingam).
+function onam(year) {
+  // The star can begin and end between two mornings, so later hours are tried.
+  for (const hour of [9, 14, 6, 19, 23]) {
+    for (let day = Date.UTC(year, 7, 14); day < Date.UTC(year, 8, 20); day += DAY) {
+      const ms = at(day, hour);
+      const star = Math.floor(norm(moonLongitude(ms) - ayanamsa(ms)) / (360 / 27));
+      if (siderealSign(ms) === 4 && star === 21) return iso(day);
+    }
+  }
+}
+
+// month is 0-based: nthSunday(2027, 4, 2) is the second Sunday of May.
+function nthSunday(year, month, n) {
+  const first = Date.UTC(year, month, 1);
+  return iso(first + (((7 - new Date(first).getUTCDay()) % 7) + 7 * (n - 1)) * DAY);
+}
+
+// Gregorian computus.
+function easter(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((8 * b + 13) / 25) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  return Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1);
+}
+
+// [key, Islamic month, day]. Umm al-Qura (built into Node) plus one day, the
+// usual gap to the moon being sighted in India.
+const ISLAMIC = [
+  ["islamic-new-year", 1, 1], ["muharram-ashura", 1, 10], ["milad-un-nabi", 3, 12],
+  ["ramadan", 9, 1], ["eid-al-fitr", 10, 1], ["eid-al-adha", 12, 10],
+];
+const hijri = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "numeric", timeZone: "UTC" });
+
+function otherDates(year) {
+  const found = {
+    "new-year": `${year}-01-01`,
+    "makar-sankranti": sankranti(year, 0, 270),
+    navroz: `${year}-03-21`,
+    "republic-day": `${year}-01-26`,
+    "ambedkar-jayanti": `${year}-04-14`,
+    "labour-day": `${year}-05-01`,
+    "independence-day": `${year}-08-15`,
+    "teachers-day": `${year}-09-05`,
+    "gandhi-jayanti": `${year}-10-02`,
+    "childrens-day": `${year}-11-14`,
+    onam: onam(year),
+    "valentines-day": `${year}-02-14`,
+    "womens-day": `${year}-03-08`,
+    "mothers-day": nthSunday(year, 4, 2),
+    "environment-day": `${year}-06-05`,
+    "fathers-day": nthSunday(year, 5, 3),
+    "yoga-day": `${year}-06-21`,
+    "doctors-day": `${year}-07-01`,
+    "chess-day": `${year}-07-20`,
+    "friendship-day": nthSunday(year, 7, 1),
+    "engineers-day": `${year}-09-15`,
+    "grandparents-day": nthSunday(year, 8, 2),
+    "daughters-day": nthSunday(year, 8, 4),
+    "boss-day": `${year}-10-16`,
+    baisakhi: sankranti(year, 3, 0),
+    "good-friday": iso(easter(year) - 2 * DAY),
+    easter: iso(easter(year)),
+    christmas: `${year}-12-25`,
+  };
+  for (let day = Date.UTC(year, 0, 1); day < Date.UTC(year + 1, 0, 1); day += DAY) {
+    const parts = Object.fromEntries(hijri.formatToParts(day - DAY).map((p) => [p.type, Number(p.value)]));
+    for (const [key, month, date] of ISLAMIC) {
+      // The lunar year is shorter, so a festival can fall twice in one year.
+      if (parts.month === month && parts.day === date) found[found[key] ? `${key}#2` : key] = iso(day);
+    }
+  }
+  return found;
+}
+
 // Published dates that the calculation misses by a day (rules such as Bhadra
 // timing that it doesn't model). Kept here so re-running doesn't lose them.
 const PUBLISHED = {
@@ -132,8 +221,8 @@ const FIRST = 2027;
 const LAST = 2040;
 const rows = [];
 for (let year = FIRST; year <= LAST; year++) {
-  const dates = { ...festivalDates(year), ...PUBLISHED[year] };
-  const missing = FESTIVALS.filter(([key]) => !dates[key]).map(([key]) => key);
+  const dates = { ...festivalDates(year), ...otherDates(year), ...PUBLISHED[year] };
+  const missing = [...FESTIVALS, ...ISLAMIC].filter(([key]) => !dates[key]).map(([key]) => key);
   if (missing.length) console.warn(year, "missing:", missing.join(", "));
   rows.push(`  ${year}: ${JSON.stringify(dates)},`);
 }
