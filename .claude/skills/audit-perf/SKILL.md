@@ -9,7 +9,7 @@ description: On-demand performance profiling SOP for the TOHFA storefront — fi
 
 Goal: reduce **metered cost** (Vercel ISR writes + Image Optimization transforms,
 Supabase API requests) and **latency** (TTFB, LCP, client waterfalls) without changing
-behaviour. Read `docs/HANDBOOK.html` §16 first — the caching model is deliberate.
+behaviour. Read the `caching` section (`handbook-lookup` skill) first — the model is deliberate.
 
 ## 1. Measure / locate (don't guess)
 
@@ -19,7 +19,7 @@ behaviour. Read `docs/HANDBOOK.html` §16 first — the caching model is deliber
 - **ISR-write surface.** `grep -rn "revalidateTag\|unstable_cache\|revalidate =" app/` —
   every `unstable_cache` key × filter combo is a cache entry; every `revalidateTag` on a
   hot tag schedules regeneration. Confirm the webhook still does **not** fire
-  `revalidateTag("products"/"orders")` (§16 — removing that was the big win).
+  `revalidateTag("products"/"orders")` (removing that was the big win).
 - **Supabase request volume.** `grep -rn "supabase\s*\.from(" app/` — look for: N+1 in a
   loop, `count: "exact"` on large tables, repeated identical scans (the three
   "last 300 orders" reads), reads that could share one cached function.
@@ -58,11 +58,7 @@ new errors).
 
 ## 5. Docs sync & recommend (after the deploy — never a deploy gate)
 
-Do this *after* the code PR is merged, in a separate docs-only PR (see `CLAUDE.md` step 4).
-Never hold a deploy for it.
+After the merge, follow [docs-sync.md](../ship-batch/docs-sync.md).
 
-- Update `docs/HANDBOOK.html`: affected sections + a dated row in the **Change Log** tab (IST
-  time, files, verification); if a new kind of thing was added, check its §27 playbook.
-  Re-strip the skeleton and re-publish the artifact (pass its `url`).
 - Update `IMPROVEMENTS.md`: shipped → top of `docs/IMPROVEMENTS-ARCHIVE.md`; new findings → Active with tier + flags.
 - End with a prioritised "what next" list, including everything deferred and why.
