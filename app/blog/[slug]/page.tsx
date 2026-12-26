@@ -10,7 +10,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getBlogPostBySlug, getApprovedBlogPosts, getBlogFallbackProducts } from "@/app/utils/storeQueries";
+import { getBlogPostBySlug, getApprovedBlogPosts, getBlogRelatedProducts } from "@/app/utils/storeQueries";
 import { splitParagraphs, keywordsToHashtags } from "@/app/utils/blogContent";
 import { DEFAULT_OG_IMAGE } from "@/app/utils/seo";
 import { productHref } from "@/app/utils/slug";
@@ -19,7 +19,11 @@ import ProductCard from "@/app/components/ProductCard";
 import ShareButtons from "@/app/components/ShareButtons";
 import BlogInstagramPostGenerator from "@/app/components/BlogInstagramPostGenerator";
 import BlogProductClicks from "@/app/components/BlogProductClicks";
+import BlogProductCarousel from "@/app/components/BlogProductCarousel";
 import PriceDisplay from "@/app/components/PriceDisplay";
+
+// Cards per carousel slide on a laptop, and the minimum the carousel holds.
+const BATCH_SIZE = 6;
 
 // A writer's own title ("Dakshina Kali") often isn't what ranks best in
 // search -- meta_title/meta_description (migration 0067) let an admin set
@@ -69,16 +73,23 @@ export default async function BlogPostPage({
 
   const paragraphs = splitParagraphs(post.body);
 
-  // Admin-linked products win; otherwise match on the post's own words. The
-  // heading differs because matched products aren't "in this post".
+  // The carousel after the second paragraph (where most readers still are)
+  // always holds a full batch of six: the admin-linked pieces first, in-stock
+  // ahead of sold-out, then related ones, tagged so the two aren't confused.
   const linked = post.linkedProducts ?? [];
-  const shopProducts = linked.length > 0 ? linked : await getBlogFallbackProducts(post);
+  const spaces = Math.max(1, Math.ceil(linked.length / BATCH_SIZE)) * BATCH_SIZE - linked.length;
+  const related = await getBlogRelatedProducts(post, spaces);
+  const inlineProducts = [
+    ...[...linked].sort((a, b) => Number((b.inventory ?? 0) > 0) - Number((a.inventory ?? 0) > 0)),
+    ...related,
+  ];
+  const relatedIds = new Set(related.map((p) => p.id));
+  const inlineAfter = Math.min(1, paragraphs.length - 1);
+  // The full cards under the article stay "what's in this post"; a post with
+  // nothing linked shows the related ones there instead.
+  const shopProducts = linked.length > 0 ? linked : related;
   const shopHeading =
     linked.length === 0 ? "You May Also Like" : linked.length > 1 ? "Shop the Pieces in This Post" : "Shop This Piece";
-  // Most readers never reach the grid under the article, so one product also
-  // sits after the second paragraph (or the last, for a shorter post).
-  const featured = shopProducts.find((p) => (p.inventory ?? 0) > 0) ?? shopProducts[0];
-  const featuredAfter = Math.min(1, paragraphs.length - 1);
 
   // Same category first (the more relevant signal when one exists), then
   // fills with the most recent other posts -- always excluding this one.
@@ -165,6 +176,47 @@ export default async function BlogPostPage({
         </p>
       </header>
 
+      {/* Same pieces as the carousel further down, on the site's shared ticker
+          (.offer-ticker in globals.css): pauses on hover or keyboard focus and
+          stands still, wrapped, under reduced motion. The second copy only
+          makes the loop seamless, so it's hidden from keyboard and screen
+          readers. */}
+      {inlineProducts.length > 0 && (
+        <BlogProductClicks postSlug={post.slug} placement="marquee">
+          <div className="mb-6 rounded-xl bg-gradient-to-b from-surface to-accent-soft shadow-[0_4px_0_var(--accent-soft-border),var(--shadow-lg)]">
+          <nav
+            aria-label="Products for this post"
+            data-blog-marquee
+            className="offer-ticker offer-ticker--pause-on-hover"
+          >
+            <div className="offer-ticker-track" style={{ animationDuration: `${inlineProducts.length * 7}s` }}>
+              {[false, true].map((copy) => (
+                <div key={String(copy)} className="offer-ticker-seq" aria-hidden={copy || undefined}>
+                  {inlineProducts.map((product) => (
+                    <Link
+                      key={product.id}
+                      href={productHref(product)}
+                      tabIndex={copy ? -1 : undefined}
+                      className="inline-flex items-center gap-2 px-4 py-3 text-sm text-fg hover:text-link"
+                    >
+                      <span className="text-accent" aria-hidden="true">&#9670;</span>
+                      <span className="font-serif">{product.name}</span>
+                      <PriceDisplay
+                        price={Number(product.price)}
+                        category={product.category}
+                        className="text-link font-bold font-mono text-sm"
+                        showBadge={false}
+                      />
+                    </Link>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </nav>
+          </div>
+        </BlogProductClicks>
+      )}
+
       <div className="space-y-2 mb-8">
         <ShareButtons title={post.title} message={`Check out "${post.title}" on the TOHFA blog`} />
         <BlogInstagramPostGenerator post={{ slug: post.slug, title: post.title, excerpt: post.excerpt, keywords: keywords }} />
@@ -177,31 +229,43 @@ export default async function BlogPostPage({
               <p className="text-sm sm:text-base text-muted leading-relaxed">
                 {para}
               </p>
-              {i === featuredAfter && featured && (
+              {i === inlineAfter && inlineProducts.length > 0 && (
                 <BlogProductClicks postSlug={post.slug} placement="inline">
-                  <Link
-                    href={productHref(featured)}
-                    // Phone first: two columns only, so the name keeps its
-                    // width at 320px; the whole card is the tap target.
-                    className="flex items-center gap-3 sm:gap-4 bg-surface border border-border rounded-lg p-3 shadow-sm hover:border-accent-soft-border hover:shadow transition"
-                  >
-                    {(featured.thumb_url || featured.image_url) && (
-                      <span className="relative shrink-0 w-20 h-20 rounded overflow-hidden bg-surface-2">
-                        <Image
-                          src={featured.thumb_url || featured.image_url || ""}
-                          alt={featured.name ?? ""}
-                          fill
-                          sizes="80px"
-                          className="object-cover"
-                        />
-                      </span>
-                    )}
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-serif text-fg line-clamp-2">{featured.name}</span>
-                      <PriceDisplay price={Number(featured.price)} category={featured.category} />
-                      <span className="block mt-1 text-xs font-semibold uppercase tracking-wider text-link">View product &rarr;</span>
-                    </span>
-                  </Link>
+                  <BlogProductCarousel label="Products for this post" batchSize={BATCH_SIZE}>
+                    {inlineProducts.map((product) => (
+                      <Link
+                        key={product.id}
+                        href={productHref(product)}
+                        // Fixed height so every card matches, whatever the
+                        // name length or tag.
+                        className="flex h-32 w-[78%] sm:w-auto shrink-0 snap-start items-center gap-3 sm:gap-2 card-lift overflow-hidden bg-gradient-to-b from-surface to-surface-2 rounded-xl p-3 sm:p-2.5 shadow-[0_4px_0_var(--accent-soft-border),var(--shadow-lg)]"
+                      >
+                        {(product.thumb_url || product.image_url) && (
+                          <span className="relative shrink-0 w-16 h-16 sm:w-14 sm:h-14 rounded overflow-hidden bg-surface-2">
+                            <Image
+                              src={product.thumb_url || product.image_url || ""}
+                              alt={product.name ?? ""}
+                              fill
+                              sizes="64px"
+                              className="object-cover"
+                            />
+                          </span>
+                        )}
+                        <span className="flex-1 min-w-0">
+                          {relatedIds.has(product.id) && (
+                            <span className="block text-[9px] uppercase tracking-wider font-semibold text-faint">Related</span>
+                          )}
+                          <span className="text-sm leading-snug font-serif text-fg line-clamp-2">{product.name}</span>
+                          <PriceDisplay
+                            price={Number(product.price)}
+                            category={product.category}
+                            className="text-link font-bold font-mono text-base"
+                            showBadge={false}
+                          />
+                        </span>
+                      </Link>
+                    ))}
+                  </BlogProductCarousel>
                 </BlogProductClicks>
               )}
             </Fragment>
@@ -210,8 +274,8 @@ export default async function BlogPostPage({
       </BlogPostGallery>
 
       {shopProducts.length > 0 && (
-        <div className="mb-10 border-t border-border pt-10">
-          <h2 className="text-lg font-serif text-fg mb-5">{shopHeading}</h2>
+        <div className="mb-10 rounded-2xl bg-gradient-to-b from-surface to-accent-soft p-3 sm:p-5 shadow-xl">
+          <h2 className="text-lg font-serif text-fg mb-4">{shopHeading}</h2>
           <BlogProductClicks postSlug={post.slug} placement="grid">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {shopProducts.map((product) => (
