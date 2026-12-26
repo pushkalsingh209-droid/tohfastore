@@ -24,7 +24,7 @@
 // stock, the recent-viewers count -- is fetched client-side, uncached,
 // instead of being cached here (see app/components/LiveStock.tsx).
 import { unstable_cache } from "next/cache";
-import { pickBlogProductIds, type MatchableProduct } from "@/app/utils/blogProducts";
+import { pickRelatedProductIds, type MatchableProduct } from "@/app/utils/blogProducts";
 import { supabaseAdmin as supabase } from "@/app/utils/supabaseAdmin";
 import { attachThumbUrls, getThumbUrl } from "@/app/utils/imageThumb";
 import { tallyUnitsSold } from "@/app/utils/orderTally";
@@ -782,7 +782,7 @@ export const getBlogPostBySlug = unstable_cache(
   { tags: ["blog", "products"], revalidate: 86400 }
 );
 
-// Fallback "shop" products for a post with none linked (see blogProducts.ts).
+// "Related" products for a blog post's carousel (see blogProducts.ts).
 // The candidate list is one narrow cached read shared by every post, so
 // crawlers walking the whole blog don't cost a catalogue scan per page.
 const getBlogMatchCandidates = unstable_cache(
@@ -799,11 +799,18 @@ const getBlogMatchCandidates = unstable_cache(
   { tags: ["products"], revalidate: 86400 }
 );
 
-export async function getBlogFallbackProducts(post: Pick<BlogPost, "title" | "category" | "keywords">) {
+export async function getBlogRelatedProducts(
+  post: Pick<BlogPost, "title" | "category" | "keywords" | "linkedProducts">,
+  limit: number
+) {
+  if (limit <= 0) return [];
   const [candidates, hiddenCategories] = await Promise.all([getBlogMatchCandidates(), getHiddenCategoryNames()]);
   const hidden = new Set<string>(hiddenCategories);
-  const ids = pickBlogProductIds(post, candidates.filter((p) => !p.category || !hidden.has(p.category)));
-  return ids.length > 0 ? getProductsByIds(ids) : [];
+  const visible = candidates.filter((p) => !p.category || !hidden.has(p.category));
+  const ids = pickRelatedProductIds(post, post.linkedProducts ?? [], visible, limit);
+  if (ids.length === 0) return [];
+  // getProductsByIds returns database order; put the closest match first again.
+  return (await getProductsByIds(ids)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
 }
 
 // Every approved slug, for sitemap.ts -- not cached (built once per sitemap

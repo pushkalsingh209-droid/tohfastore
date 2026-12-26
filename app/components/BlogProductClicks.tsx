@@ -12,7 +12,7 @@ export default function BlogProductClicks({
   children,
 }: {
   postSlug: string;
-  placement: "inline" | "grid";
+  placement: "marquee" | "inline" | "grid";
   children: React.ReactNode;
 }) {
   return (

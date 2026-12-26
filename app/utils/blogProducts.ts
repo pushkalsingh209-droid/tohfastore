@@ -1,11 +1,10 @@
 // app/utils/blogProducts.ts
-// Picks products for a blog post that has none linked by an admin, so a reader
-// of a Ganesha article still has a Ganesha piece to tap. Pure, so the matching
-// is unit-tested without a database.
+// Picks the "related" products that top a blog post's carousel up to a full
+// batch. Pure, so the matching is unit-tested without a database.
 //
-// Deliberately word matching rather than "show bestsellers": an unrelated
-// product under an article reads as an advert, so a post that matches nothing
-// shows nothing.
+// Ranked by closeness rather than sales: shared words with the post or its
+// linked pieces, then the same category as those pieces. The batch is always
+// filled, so anything else in stock comes last.
 
 export interface MatchableProduct {
   id: number;
@@ -36,16 +35,21 @@ export function significantWords(text: string): Set<string> {
   return new Set(words.filter((w) => w.length >= 3).map(stem).filter((w) => !GENERIC_WORDS.has(w)));
 }
 
-export function pickBlogProductIds(
+export function pickRelatedProductIds(
   post: { title: string; category: string | null; keywords?: string[] },
+  linked: { id: number; name: string | null; category?: string | null }[],
   products: MatchableProduct[],
-  limit = 4,
+  limit: number,
 ): number[] {
+  const linkedIds = new Set(linked.map((p) => p.id));
+  const linkedCategories = new Set(linked.map((p) => p.category).filter(Boolean));
   const titleWords = significantWords(post.title);
-  const otherWords = significantWords([post.category ?? "", ...(post.keywords ?? [])].join(" "));
+  const otherWords = significantWords(
+    [post.category ?? "", ...(post.keywords ?? []), ...linked.map((p) => p.name ?? "")].join(" "),
+  );
 
   return products
-    .filter((p) => (p.inventory ?? 0) > 0)
+    .filter((p) => (p.inventory ?? 0) > 0 && !linkedIds.has(p.id))
     .map((p) => {
       let score = 0;
       // A word in the title is what the post is about; keywords and category
@@ -57,9 +61,9 @@ export function pickBlogProductIds(
       for (const word of significantWords(p.category ?? "")) {
         if (titleWords.has(word) || otherWords.has(word)) score += 1;
       }
+      if (linkedCategories.has(p.category)) score += 2;
       return { id: p.id, score };
     })
-    .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score || a.id - b.id)
     .slice(0, limit)
     .map((p) => p.id);
