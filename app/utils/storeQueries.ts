@@ -24,7 +24,8 @@
 // stock, the recent-viewers count -- is fetched client-side, uncached,
 // instead of being cached here (see app/components/LiveStock.tsx).
 import { unstable_cache } from "next/cache";
-import { pickRelatedProductIds, type MatchableProduct } from "@/app/utils/blogProducts";
+import { pickRelatedProductIds } from "@/app/utils/blogProducts";
+import { DEITIES, getDeity, deityProductIds, type ShopCandidate } from "@/app/utils/shop";
 import { supabaseAdmin as supabase } from "@/app/utils/supabaseAdmin";
 import { attachThumbUrls, getThumbUrl } from "@/app/utils/imageThumb";
 import { tallyUnitsSold } from "@/app/utils/orderTally";
@@ -782,35 +783,70 @@ export const getBlogPostBySlug = unstable_cache(
   { tags: ["blog", "products"], revalidate: 86400 }
 );
 
-// "Related" products for a blog post's carousel (see blogProducts.ts).
-// The candidate list is one narrow cached read shared by every post, so
-// crawlers walking the whole blog don't cost a catalogue scan per page.
-const getBlogMatchCandidates = unstable_cache(
-  async (): Promise<MatchableProduct[]> => {
+// One narrow cached read of the visible catalogue, shared by everything that
+// picks products by name: the blog's related pieces, the deity pages, the
+// gift finder and the festival calendar. One entry for all of them, so
+// crawlers walking those pages don't cost a catalogue scan each.
+const getMatchCandidates = unstable_cache(
+  async (): Promise<ShopCandidate[]> => {
     try {
-      const { data, error } = await supabase.from("products").select("id, name, category, inventory").eq("hidden", false);
+      const { data, error } = await supabase
+        .from("products")
+        .select("id, name, category, price, inventory")
+        .eq("hidden", false);
       if (error || !data) return [];
       return data;
     } catch {
       return [];
     }
   },
-  ["blog-match-candidates"],
+  ["shop-candidates"],
   { tags: ["products"], revalidate: 86400 }
 );
+
+export async function getShopCandidates(): Promise<ShopCandidate[]> {
+  const [candidates, hiddenCategories] = await Promise.all([getMatchCandidates(), getHiddenCategoryNames()]);
+  const hidden = new Set<string>(hiddenCategories);
+  return candidates.filter((p) => !p.category || !hidden.has(p.category));
+}
+
+// Card data for a ranked list of ids. getProductsByIds returns database
+// order, so the ranking is re-applied.
+export async function getProductsInOrder(ids: number[]) {
+  const wanted = ids.slice(0, MAX_SHARED_PRODUCT_IDS);
+  if (wanted.length === 0) return [];
+  return (await getProductsByIds(wanted)).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
+}
+
+export async function getDeityProducts(slug: string) {
+  const deity = getDeity(slug);
+  return deity ? getProductsInOrder(deityProductIds(deity, await getShopCandidates())) : [];
+}
+
+export async function getDeityTiles() {
+  const candidates = await getShopCandidates();
+  // One photo each, never the same one twice (a Lakshmi-Ganesha panel would
+  // otherwise front both tiles).
+  const used = new Set<number>();
+  const picks = DEITIES.flatMap((deity) => {
+    const ids = deityProductIds(deity, candidates);
+    if (ids.length === 0) return [];
+    const id = ids.find((i) => !used.has(i)) ?? ids[0];
+    used.add(id);
+    return [{ slug: deity.slug, name: deity.name, id }];
+  });
+  const products = await getProductsInOrder(picks.map((p) => p.id));
+  const images = new Map(products.map((p) => [p.id, p.thumb_url || p.image_url]));
+  return picks.map((p) => ({ slug: p.slug, name: p.name, image: images.get(p.id) ?? null }));
+}
 
 export async function getBlogRelatedProducts(
   post: Pick<BlogPost, "title" | "category" | "keywords" | "linkedProducts">,
   limit: number
 ) {
   if (limit <= 0) return [];
-  const [candidates, hiddenCategories] = await Promise.all([getBlogMatchCandidates(), getHiddenCategoryNames()]);
-  const hidden = new Set<string>(hiddenCategories);
-  const visible = candidates.filter((p) => !p.category || !hidden.has(p.category));
-  const ids = pickRelatedProductIds(post, post.linkedProducts ?? [], visible, limit);
-  if (ids.length === 0) return [];
-  // getProductsByIds returns database order; put the closest match first again.
-  return (await getProductsByIds(ids)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const ids = pickRelatedProductIds(post, post.linkedProducts ?? [], await getShopCandidates(), limit);
+  return getProductsInOrder(ids);
 }
 
 // Every approved slug, for sitemap.ts -- not cached (built once per sitemap

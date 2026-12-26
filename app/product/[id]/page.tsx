@@ -9,6 +9,7 @@ import AddToCartButton from "@/app/components/AddToCartButton";
 import WishlistButton from "@/app/components/WishlistButton";
 import NotifyWhenInStockButton from "@/app/components/NotifyWhenInStockButton";
 import StickyAddToCartBar from "@/app/components/StickyAddToCartBar";
+import SizeGuide from "@/app/components/SizeGuide";
 import ShareButtons from "@/app/components/ShareButtons";
 import InstagramPostGenerator from "@/app/components/InstagramPostGenerator";
 import InstagramReelGenerator from "@/app/components/InstagramReelGenerator";
@@ -524,6 +525,8 @@ export default async function ProductDetailPage({
                 {!enquireOnly && (
                   <NotifyWhenInStockButton productId={product.id} initialOutOfStock={outOfStock} />
                 )}
+
+                <SizeGuide product={product} />
 
                 <TrustBadges />
 

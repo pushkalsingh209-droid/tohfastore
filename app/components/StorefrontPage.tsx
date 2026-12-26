@@ -13,6 +13,7 @@ import HeroProductRotator from "@/app/components/HeroProductRotator";
 import PromoBanner from "@/app/components/PromoBanner";
 import RecentlyViewedStrip from "@/app/components/RecentlyViewedStrip";
 import OrnamentDivider from "@/app/components/OrnamentDivider";
+import ShopByDeity from "@/app/components/ShopByDeity";
 import ExitIntentPopup from "@/app/components/LazyExitIntentPopup";
 import Breadcrumbs from "@/app/components/Breadcrumbs";
 import { PAGE_SIZE_OPTIONS } from "@/app/utils/pagination";
@@ -334,6 +335,8 @@ export default async function StorefrontPage({
         )}
 
         <CategorySlider items={categorySliderItems} priorityFirst />
+
+        {!category && <ShopByDeity />}
 
         <div id="shop">
           <CatalogSection

@@ -50,6 +50,20 @@ export default function PageNavLinks() {
             Gift Guides
           </Link>
           <Link
+            href="/gift-finder"
+            onClick={() => setOpen(false)}
+            className="px-4 py-2 hover:text-link hover:bg-surface-2 transition"
+          >
+            Gift Finder
+          </Link>
+          <Link
+            href="/festivals"
+            onClick={() => setOpen(false)}
+            className="px-4 py-2 hover:text-link hover:bg-surface-2 transition"
+          >
+            Festivals
+          </Link>
+          <Link
             href="/blog"
             onClick={() => setOpen(false)}
             className="px-4 py-2 hover:text-link hover:bg-surface-2 transition"
