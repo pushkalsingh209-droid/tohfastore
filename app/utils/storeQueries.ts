@@ -818,6 +818,15 @@ export async function getProductsInOrder(ids: number[]) {
   return (await getProductsByIds(wanted)).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
 }
 
+// Any number of products, fetched in id order and in chunks, so the same set of
+// ids always hits the same cache entries however the page later arranges them.
+export async function getProductsForIds(ids: number[]) {
+  const sorted = [...new Set(ids)].sort((a, b) => a - b);
+  const chunks: number[][] = [];
+  for (let i = 0; i < sorted.length; i += MAX_SHARED_PRODUCT_IDS) chunks.push(sorted.slice(i, i + MAX_SHARED_PRODUCT_IDS));
+  return (await Promise.all(chunks.map(getProductsByIds))).flat();
+}
+
 export async function getDeityProducts(slug: string) {
   const deity = getDeity(slug);
   return deity ? getProductsInOrder(deityProductIds(deity, await getShopCandidates())) : [];

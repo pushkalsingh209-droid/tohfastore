@@ -18,6 +18,7 @@ import BlogPostGallery from "@/app/components/BlogPostGallery";
 import ProductCard from "@/app/components/ProductCard";
 import ShareButtons from "@/app/components/ShareButtons";
 import BlogInstagramPostGenerator from "@/app/components/BlogInstagramPostGenerator";
+import { isSolemnStory } from "@/app/utils/festivals";
 import BlogProductClicks from "@/app/components/BlogProductClicks";
 import BlogProductCarousel from "@/app/components/BlogProductCarousel";
 import PriceDisplay from "@/app/components/PriceDisplay";
@@ -77,7 +78,9 @@ export default async function BlogPostPage({
   // always holds a full batch of six: the admin-linked pieces first, in-stock
   // ahead of sold-out, then related ones, tagged so the two aren't confused.
   const linked = post.linkedProducts ?? [];
-  const spaces = Math.max(1, Math.ceil(linked.length / BATCH_SIZE)) * BATCH_SIZE - linked.length;
+  const spaces = isSolemnStory(post.slug)
+    ? 0
+    : Math.max(1, Math.ceil(linked.length / BATCH_SIZE)) * BATCH_SIZE - linked.length;
   const related = await getBlogRelatedProducts(post, spaces);
   const inlineProducts = [
     ...[...linked].sort((a, b) => Number((b.inventory ?? 0) > 0) - Number((a.inventory ?? 0) > 0)),
