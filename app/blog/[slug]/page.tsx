@@ -11,7 +11,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getBlogPostBySlug, getApprovedBlogPosts, getBlogRelatedProducts } from "@/app/utils/storeQueries";
-import { splitParagraphs, keywordsToHashtags } from "@/app/utils/blogContent";
+import { splitParagraphs, keywordsToHashtags, isHeading, readingMinutes } from "@/app/utils/blogContent";
 import { DEFAULT_OG_IMAGE } from "@/app/utils/seo";
 import { productHref } from "@/app/utils/slug";
 import BlogPostGallery from "@/app/components/BlogPostGallery";
@@ -84,7 +84,11 @@ export default async function BlogPostPage({
     ...related,
   ];
   const relatedIds = new Set(related.map((p) => p.id));
-  const inlineAfter = Math.min(1, paragraphs.length - 1);
+  // Headings in long posts get jump links; the carousel never separates a
+  // heading from the text under it.
+  const headings = new Set(paragraphs.flatMap((para, i) => (isHeading(para, paragraphs[i + 1]) ? [i] : [])));
+  let inlineAfter = Math.min(1, paragraphs.length - 1);
+  while (headings.has(inlineAfter) && inlineAfter < paragraphs.length - 1) inlineAfter++;
   // The full cards under the article stay "what's in this post"; a post with
   // nothing linked shows the related ones there instead.
   const shopProducts = linked.length > 0 ? linked : related;
@@ -173,6 +177,7 @@ export default async function BlogPostPage({
           {post.published_at && (
             <> &middot; {new Date(post.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</>
           )}
+          {" "}&middot; {readingMinutes(post.body)} min read
         </p>
       </header>
 
@@ -222,13 +227,30 @@ export default async function BlogPostPage({
         <BlogInstagramPostGenerator post={{ slug: post.slug, title: post.title, excerpt: post.excerpt, keywords: keywords }} />
       </div>
 
+      {headings.size >= 3 && (
+        <details className="mb-8 rounded-xl bg-surface shadow p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-link">In this article</summary>
+          <ul className="mt-3 space-y-1">
+            {[...headings].map((i) => (
+              <li key={i}>
+                <a href={`#part-${i}`} className="block py-1 text-sm text-muted hover:text-link">{paragraphs[i]}</a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <BlogPostGallery coverUrl={post.cover_image_url} images={post.images} title={post.title}>
         <div className="space-y-4 mb-10">
           {paragraphs.map((para, i) => (
             <Fragment key={i}>
-              <p className="text-sm sm:text-base text-muted leading-relaxed">
-                {para}
-              </p>
+              {headings.has(i) ? (
+                <h2 id={`part-${i}`} className="scroll-mt-24 pt-3 text-lg font-serif text-fg">{para}</h2>
+              ) : (
+                <p className="text-sm sm:text-base text-muted leading-relaxed">
+                  {para}
+                </p>
+              )}
               {i === inlineAfter && inlineProducts.length > 0 && (
                 <BlogProductClicks postSlug={post.slug} placement="inline">
                   <BlogProductCarousel label="Products for this post" batchSize={BATCH_SIZE}>

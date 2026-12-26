@@ -7,6 +7,8 @@ import {
   keywordsToHashtags,
   MAX_KEYWORDS,
   KEYWORD_MAX_LENGTH,
+  isHeading,
+  readingMinutes,
 } from "./blogContent";
 
 describe("normalizeKeywords", () => {
@@ -140,5 +142,21 @@ describe("deriveExcerpt", () => {
     const longExcerpt = "y".repeat(250);
     const result = deriveExcerpt("body", longExcerpt);
     expect(result.length).toBe(200);
+  });
+});
+
+describe("isHeading and readingMinutes", () => {
+  const long = "word ".repeat(30);
+
+  it("recognises capital and title-like lines, not sentences", () => {
+    expect(isHeading("DAY 1: SHAILPUTRI", "Short.")).toBe(true);
+    expect(isHeading("What the five faces stand for", long)).toBe(true);
+    expect(isHeading("He is worshipped first.", long)).toBe(false);
+    expect(isHeading("A closing line", undefined)).toBe(false);
+  });
+
+  it("rounds to whole minutes, at least one", () => {
+    expect(readingMinutes("a few words")).toBe(1);
+    expect(readingMinutes("word ".repeat(900))).toBe(5);
   });
 });

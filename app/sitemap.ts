@@ -4,13 +4,15 @@ import { supabaseAdmin as supabase } from "@/app/utils/supabaseAdmin";
 import { getAllCategoryNames, getApprovedBlogSlugs } from "@/app/utils/storeQueries";
 import { productHref, categoryHref } from "@/app/utils/slug";
 import { GIFT_GUIDES } from "@/app/utils/giftGuides";
+import { DEITIES } from "@/app/utils/shop";
 
 const SITE_URL = "https://tohfaonline.com";
 
 const STATIC_PAGES = [
   "", "/about", "/contact", "/corporate", "/catalogue", "/privacy", "/terms", "/refunds", "/faq", "/spotlight",
   "/guides", ...GIFT_GUIDES.map((g) => `/guides/${g.slug}`),
-  "/blog",
+  "/blog", "/gift-finder", "/festivals",
+  ...DEITIES.map((d) => `/deity/${d.slug}`),
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

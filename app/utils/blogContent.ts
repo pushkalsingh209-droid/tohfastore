@@ -15,6 +15,19 @@ export function splitParagraphs(body: string): string[] {
     .filter((p) => p.length > 0);
 }
 
+// Bodies are plain text, so a heading is recognised by shape: one short line
+// that is either all capitals ("DAY 1: SHAILPUTRI") or has no closing
+// punctuation and introduces a real paragraph.
+export function isHeading(paragraph: string, following: string | undefined): boolean {
+  if (paragraph.includes("\n") || paragraph.length > 90 || !/\p{L}/u.test(paragraph)) return false;
+  if (/[A-Z]/.test(paragraph) && paragraph === paragraph.toUpperCase()) return true;
+  return paragraph.length <= 60 && !/[.!?:;,]$/.test(paragraph) && (following?.length ?? 0) > 100;
+}
+
+export function readingMinutes(body: string): number {
+  return Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 200));
+}
+
 // Keyword list shown under a post (migration 0068). Ceilings keep the block
 // readable and stop it turning into keyword stuffing, which search engines
 // discount -- advisory sweet spot is 5-8, this is just the hard limit.
