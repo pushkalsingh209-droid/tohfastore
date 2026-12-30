@@ -10,7 +10,7 @@ import { trackWhatsappEnquiry } from "@/app/utils/trackWhatsappEnquiry";
 // the business never learns they existed. In production that was 23 logged
 // enquiry clicks and 0 conversations -- 23 interested people, all
 // permanently unreachable. Asking for the number first inverts it: the
-// business can open the conversation itself (its Green API number is
+// business can open the conversation itself (its WhatsApp Business number is
 // already authorized and sending).
 //
 // Deliberately skippable. "Just open WhatsApp" keeps the original

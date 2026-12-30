@@ -62,11 +62,6 @@ export default function CheckoutSheet({ onExit }: { onExit: () => void }) {
   const [validationError, setValidationError] = useState("");
   const [invalidField, setInvalidField] = useState<string | null>(null);
 
-  const [whatsappCheckStatus, setWhatsappCheckStatus] = useState<
-    "idle" | "checking" | "valid" | "invalid" | "unknown"
-  >("idle");
-  const [whatsappCheckedPhone, setWhatsappCheckedPhone] = useState("");
-  const whatsappCheckRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const validationErrorRef = useRef<HTMLDivElement | null>(null);
   // Fires the "checkout_started" lead beacon once per verified phone (ported
   // from CartDrawer -- feeds the admin Leads view + the abandoned-checkout
@@ -179,48 +174,6 @@ export default function CheckoutSheet({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     document.getElementById("checkout-step-heading")?.focus();
   }, [m.step]);
-
-  // Free "is this number on WhatsApp" pre-check (Green API checkWhatsapp, no
-  // message sent) -- lifted verbatim from CartDrawer. Just decides whether
-  // the "Send code" step offers itself; the OTP send is the real gate.
-  useEffect(() => {
-    if (whatsappCheckRef.current) clearTimeout(whatsappCheckRef.current);
-    // Verbatim port of CartDrawer's debounced WhatsApp pre-check. The
-    // synchronous status reset below is the same pre-existing baseline
-    // pattern flagged in CartDrawer (#19 lint debt) -- suppressed, not new.
-    if (!PHONE_REGEX.test(customerPhone)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setWhatsappCheckStatus("idle");
-      return;
-    }
-    setWhatsappCheckStatus("checking");
-    whatsappCheckRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/check-whatsapp-number", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: customerPhone }),
-        });
-        const data = await res.json();
-        setWhatsappCheckedPhone(customerPhone);
-        if (!res.ok || data.exists === null || data.exists === undefined) {
-          setWhatsappCheckStatus("unknown");
-        } else if (data.exists) {
-          setWhatsappCheckStatus("valid");
-        } else {
-          setWhatsappCheckStatus("invalid");
-          setCustomerPhone("");
-          setInvalidField("phone"); // ContactStep focuses the field off this
-        }
-      } catch {
-        setWhatsappCheckedPhone(customerPhone);
-        setWhatsappCheckStatus("unknown");
-      }
-    }, 600);
-    return () => {
-      if (whatsappCheckRef.current) clearTimeout(whatsappCheckRef.current);
-    };
-  }, [customerPhone]);
 
   // City/state lookup from the PIN once 6 digits are in -- verbatim port of
   // CartDrawer's debounced lookup (own server proxy; the public API has no
@@ -831,8 +784,6 @@ export default function CheckoutSheet({ onExit }: { onExit: () => void }) {
                 invalidField,
                 clearInvalid: () => setInvalidField(null),
                 fieldBorderClass,
-                whatsappCheckStatus,
-                whatsappCheckedPhone,
               }}
             />
           )}
@@ -934,8 +885,6 @@ export default function CheckoutSheet({ onExit }: { onExit: () => void }) {
           customerName,
           customerEmail,
           customerPhone,
-          whatsappCheckStatus,
-          whatsappCheckedPhone,
           otpUi,
           otpVerified: m.contactVerified,
           otpCode,

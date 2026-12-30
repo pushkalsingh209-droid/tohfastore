@@ -111,7 +111,7 @@ export async function GET(req: Request) {
   // Heartbeat: stamp the last run so the admin Overview can flag a dead
   // external scheduler (this route isn't on Vercel cron -- Hobby 2-cap --
   // so nothing else proves it's being hit). Same pattern as
-  // last_keepalive_at / last_greenapi_state (#13, #14). Best-effort; no
+  // last_keepalive_at (#13, #14). Best-effort; no
   // cache revalidation -- this key isn't part of any cached query.
   try {
     await supabase
