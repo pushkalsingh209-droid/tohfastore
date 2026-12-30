@@ -170,10 +170,9 @@ export default function OverviewTab() {
 
     {/* SYSTEM HEALTH: keepalive heartbeat. /api/keepalive stamps
         site_settings.last_keepalive_at on every run; an external
-        scheduler is meant to hit it every 15-30 min. If this timestamp
-        stops advancing, Green API's WhatsApp session and Supabase's
-        free tier are both at risk -- surface it here rather than
-        finding out days later. `keepaliveStale` is derived server-side
+        job (vercel.json) hits it once a day. If this timestamp
+        stops advancing, Supabase's free tier is at risk of pausing --
+        surface it here rather than finding out days later. `keepaliveStale` is derived server-side
         in loadAll() (no impure Date.now() in render). */}
     {settings.last_keepalive_at && (
       <div
@@ -188,8 +187,8 @@ export default function OverviewTab() {
           </p>
           <p className="text-[10px] text-faint mt-0.5">
             {keepaliveStale
-              ? "Over 90 min ago — the external scheduler (cron-job.org) may be down."
-              : "The external scheduler should hit /api/keepalive every 15–30 min."}
+              ? "Over 30h ago — the daily cron may not be running."
+              : "Runs once a day, which keeps Supabase from pausing."}
           </p>
         </div>
         <span
@@ -273,47 +272,6 @@ export default function OverviewTab() {
         </span>
       </div>
     )}
-
-    {/* SYSTEM HEALTH: Green API (WhatsApp) session state. /api/keepalive
-        stamps site_settings.last_greenapi_state from its getStateInstance
-        ping. Anything other than "authorized" means order-confirmation /
-        dispatch / OTP messages are silently not going out -- surface it
-        here instead of finding out from a customer. Hidden entirely when
-        Green API isn't configured ("skipped"). */}
-    {settings.last_greenapi_state && settings.last_greenapi_state !== "skipped" && (() => {
-      const state = settings.last_greenapi_state;
-      const healthy = state === "authorized";
-      return (
-        <div
-          className={`rounded-lg border p-4 mb-6 flex items-center justify-between gap-4 ${
-            healthy ? "bg-surface-2 border-border" : "bg-accent-soft border-accent-soft-border"
-          }`}
-        >
-          <div>
-            <p className="text-[10px] uppercase tracking-wider font-semibold mb-0.5 text-faint">WhatsApp (Green API) session</p>
-            <p className={`text-sm font-mono ${healthy ? "text-muted" : "text-accent font-semibold"}`}>
-              {healthy ? "authorized" : state}
-            </p>
-            <p className="text-[10px] text-faint mt-0.5">
-              {healthy
-                ? "Session is live — order updates, dispatch alerts and checkout OTPs are sending."
-                : state === "error"
-                ? `Last check failed${settings.last_greenapi_error ? `: ${settings.last_greenapi_error}` : ""} — WhatsApp messages may not be delivering.`
-                : "Not authorized — re-link the Green API instance (QR scan). Order confirmations and checkout OTPs are NOT being delivered."}
-            </p>
-          </div>
-          <span
-            className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full border ${
-              healthy
-                ? "bg-success-soft text-success border-success-border"
-                : "bg-accent-soft text-accent border-accent-soft-border"
-            }`}
-          >
-            {healthy ? "OK" : "Check"}
-          </span>
-        </div>
-      );
-    })()}
 
     {/* DOCUMENTATION LINKS: the internal engineering reference, now served
         straight from this repo at /handbook (docs/HANDBOOK.html, force-static

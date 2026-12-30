@@ -15,8 +15,6 @@ export interface PhoneVerificationBag {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
-  whatsappCheckStatus: "idle" | "checking" | "valid" | "invalid" | "unknown";
-  whatsappCheckedPhone: string;
 
   otpUi: OtpUi;
   otpVerified: boolean;
@@ -53,11 +51,6 @@ export default function PhoneVerification({ bag }: { bag: PhoneVerificationBag }
   const showSendButton = b.otpUi === "idle" || b.otpUi === "sending" || (b.otpUi === "error" && !b.otpCode);
   const showCodeEntry = b.otpUi === "sent" || b.otpUi === "verifying" || (b.otpUi === "error" && !!b.otpCode);
   const phoneLooksValid = PHONE_REGEX.test(b.customerPhone);
-  const numberOnWhatsapp =
-    b.whatsappCheckStatus === "valid" ||
-    b.whatsappCheckStatus === "unknown" ||
-    b.whatsappCheckedPhone !== b.customerPhone;
-
   if (!phoneLooksValid) {
     return (
       <div className="p-3 bg-danger-soft border border-danger-border rounded text-[11px] text-danger font-medium">
@@ -77,7 +70,7 @@ export default function PhoneVerification({ bag }: { bag: PhoneVerificationBag }
           ref={sendBtnRef}
           type="button"
           onClick={b.onSendOtp}
-          disabled={b.otpUi === "sending" || !numberOnWhatsapp}
+          disabled={b.otpUi === "sending"}
           className="w-full px-3 py-2.5 text-[11px] uppercase tracking-wider font-semibold rounded bg-fg text-bg hover:bg-accent hover:text-accent-fg transition disabled:opacity-50"
         >
           {b.otpUi === "sending" ? "Sending…" : "Send Verification Code"}

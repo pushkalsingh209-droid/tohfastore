@@ -21,14 +21,14 @@ import {
 async function sendFollowUp(phone: string, name: string, source: string): Promise<void> {
   const firstName = name.split(" ")[0];
   if (source === "corporate_gifting") {
-    await sendLeadCorporateGiftingWhatsapp(phone, firstName, "admin");
+    await sendLeadCorporateGiftingWhatsapp(phone, firstName);
     return;
   }
   if (source === "checkout_started") {
     await sendCheckoutNudgeWhatsapp(phone, firstName);
     return;
   }
-  await sendLeadCatalogueDownloadWhatsapp(phone, firstName, "admin");
+  await sendLeadCatalogueDownloadWhatsapp(phone, firstName);
 }
 
 export async function POST(req: Request) {

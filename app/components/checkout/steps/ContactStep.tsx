@@ -19,9 +19,6 @@ export interface ContactBag {
   invalidField: string | null;
   clearInvalid: () => void;
   fieldBorderClass: (isInvalid: boolean) => string;
-
-  whatsappCheckStatus: "idle" | "checking" | "valid" | "invalid" | "unknown";
-  whatsappCheckedPhone: string;
 }
 
 export default function ContactStep({ bag }: { bag: ContactBag }) {
@@ -93,21 +90,9 @@ export default function ContactStep({ bag }: { bag: ContactBag }) {
             if (b.invalidField === "phone") b.clearInvalid();
           }}
           placeholder="e.g., 9999999999"
-          className={`w-full px-3 py-2 border rounded text-xs bg-surface-2 text-fg focus:outline-none font-mono tracking-wide ${b.fieldBorderClass(
-            b.invalidField === "phone" || (b.whatsappCheckStatus === "invalid" && b.whatsappCheckedPhone === b.customerPhone)
-          )}`}
+          className={`w-full px-3 py-2 border rounded text-xs bg-surface-2 text-fg focus:outline-none font-mono tracking-wide ${b.fieldBorderClass(b.invalidField === "phone")}`}
         />
         <span className="text-[9px] text-faint block mt-1">Enter your active WhatsApp number (10 digits, no country code or spaces) &mdash; this is where we&rsquo;ll send order updates.</span>
-        {b.whatsappCheckStatus === "checking" && (
-          <span className="text-[9px] text-faint block mt-1">Checking WhatsApp&hellip;</span>
-        )}
-
-        {b.invalidField === "phone" && b.customerPhone === "" && b.whatsappCheckStatus === "invalid" && (
-          <div className="mt-1.5 px-2.5 py-2 rounded bg-danger-soft border border-danger-border text-danger text-[11px] font-medium flex items-start gap-1.5">
-            <span aria-hidden="true">⚠️</span>
-            <span>That number isn&rsquo;t on WhatsApp, so we&rsquo;ve cleared it &mdash; please re-enter your correct WhatsApp number. Order updates are sent via WhatsApp only, so we can&rsquo;t proceed without a real one.</span>
-          </div>
-        )}
       </div>
     </div>
   );

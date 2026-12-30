@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   buildMsg91TemplatePayload,
   buildMsg91OtpPayload,
-  hasMsg91OrderStatusTemplate,
   MSG91_WHATSAPP_TEMPLATES,
 } from "./msg91Whatsapp";
 
@@ -71,6 +70,10 @@ describe("MSG91_WHATSAPP_TEMPLATES", () => {
     expect(Object.keys(MSG91_WHATSAPP_TEMPLATES).sort()).toEqual(
       [
         "backInStock",
+        "businessNewOrder",
+        "lowStockAlert",
+        "oversellAlert",
+        "orderProcessing",
         "checkoutNudge",
         "enquiryAlert",
         "leadCatalogueDownload",
@@ -92,16 +95,9 @@ describe("MSG91_WHATSAPP_TEMPLATES", () => {
   });
 });
 
-describe("hasMsg91OrderStatusTemplate", () => {
-  it("is true for shipped, delivered, and cancelled", () => {
-    expect(hasMsg91OrderStatusTemplate("shipped")).toBe(true);
-    expect(hasMsg91OrderStatusTemplate("delivered")).toBe(true);
-    expect(hasMsg91OrderStatusTemplate("cancelled")).toBe(true);
-  });
-
-  it("is false for processing (and any other/unknown status)", () => {
-    expect(hasMsg91OrderStatusTemplate("processing")).toBe(false);
-    expect(hasMsg91OrderStatusTemplate("test")).toBe(false);
-    expect(hasMsg91OrderStatusTemplate("")).toBe(false);
+describe("template variables", () => {
+  it("collapses newlines, tabs and repeated spaces, which Meta rejects", () => {
+    const body = buildMsg91TemplatePayload("919999999999", "919876543210", "some_template", ["Line one\n\tLine    two "]);
+    expect(body.payload.template.to_and_components[0].components).toEqual({ body_1: { type: "text", value: "Line one Line two" } });
   });
 });

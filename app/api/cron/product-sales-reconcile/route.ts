@@ -106,7 +106,7 @@ export async function GET(req: Request) {
           .map((d) => `  #${d.productId}: stored ${d.stored}, should be ${d.shouldBe}`)
           .join("\n");
         const more = drift.length > 10 ? `\n  ...and ${drift.length - 10} more` : "";
-        await sendStockDriftAlertWhatsapp(businessWhatsappNumber, drift.length, healed, heal, top, more);
+        await sendStockDriftAlertWhatsapp(businessWhatsappNumber, drift.length, healed, heal);
       } catch (alertErr) {
         console.error("Reconcile drift alert failed:", alertErr);
       }

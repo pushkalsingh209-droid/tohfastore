@@ -24,8 +24,13 @@ import { supabaseAdmin as supabase } from "@/app/utils/supabaseAdmin";
 import { Resend } from "resend";
 import { calculateOrderGstBreakdown, BUSINESS_GSTIN } from "@/app/utils/gst";
 import { calculateSlashedPrice } from "@/app/utils/pricing";
-import { sendWhatsappMessage } from "@/app/utils/greenApi";
-import { sendReferralRewardWhatsapp, sendOrderConfirmedWhatsapp } from "@/app/utils/msg91Whatsapp";
+import {
+  sendReferralRewardWhatsapp,
+  sendOrderConfirmedWhatsapp,
+  sendBusinessNewOrderWhatsapp,
+  sendLowStockAlertWhatsapp,
+  sendOversellAlertWhatsapp,
+} from "@/app/utils/msg91Whatsapp";
 import { productHref } from "@/app/utils/slug";
 import { LOW_STOCK_THRESHOLD } from "@/app/utils/stock";
 import { resolveSupplierTargets } from "@/app/utils/orderNotificationNumbers";
@@ -411,22 +416,17 @@ export async function fulfilOrder(params: FulfilOrderParams): Promise<FulfilOrde
     console.error("Units-sold tally update failed:", salesErr);
   }
 
-  // Precompute the order summary content shared by both the WhatsApp
-  // alerts and the confirmation emails below, so a failure building it
-  // can't silently skip one channel while leaving the other running on
-  // stale data. gst/formattedAddress are hoisted out of this try block
-  // (not just the joined WhatsApp strings) so the richer HTML emails
-  // below can use the same structured values instead of re-deriving or
-  // parsing them back out of plain text.
-  let businessMessage = "";
-  let customerMessage = "";
+  // Precompute the values shared by the WhatsApp alerts and the confirmation
+  // emails below, so a failure building them cannot leave one channel running
+  // on stale data.
+  let itemsSummary = "";
   let gst: ReturnType<typeof calculateOrderGstBreakdown> | null = null;
   let formattedAddress = "Not provided -- request via WhatsApp";
   const businessWhatsappNumber = process.env.BUSINESS_WHATSAPP_NUMBER || "916302672351";
 
   // Category discount % map -- drives the customer-facing "MRP ₹X, Y%
-  // off" display on the customer WhatsApp invoice and email. The
-  // business alert/email deliberately keeps showing only the real
+  // off" display on the customer email. The
+  // business email deliberately keeps showing only the real
   // price (an internal ops notification, not a marketing document).
   // Best-effort: an empty map just means no slashed pricing shows.
   const categoryDiscounts: Record<string, number> = {};
@@ -440,7 +440,7 @@ export async function fulfilOrder(params: FulfilOrderParams): Promise<FulfilOrde
   }
 
   try {
-    const itemsSummary = orderItems
+    itemsSummary = orderItems
       .map((item) => `${item.name} x${item.quantity}`)
       .join(", ");
 
@@ -457,11 +457,6 @@ export async function fulfilOrder(params: FulfilOrderParams): Promise<FulfilOrde
     // split. codFee is 0 for prepaid, leaving that path byte-identical.
     const discount = Math.max(0, itemsSubtotal - (totalAmount - codFee));
     gst = calculateOrderGstBreakdown(orderItems, discount);
-    const gstLines =
-      gst.byRate.length > 1
-        ? gst.byRate.map((g) => `  GST (${g.rate}%): ₹${g.gstAmount.toLocaleString("en-IN")}`).join("\n")
-        : `GST (${gst.byRate[0]?.rate ?? 0}%): ₹${gst.gstAmount.toLocaleString("en-IN")}`;
-
     if (shippingAddress) {
       formattedAddress = [
         shippingAddress.line,
@@ -480,125 +475,33 @@ export async function fulfilOrder(params: FulfilOrderParams): Promise<FulfilOrde
         .join(", ");
     }
 
-    businessMessage = [
-      isCod ? "New Tohfa order received! *** CASH ON DELIVERY ***" : "New Tohfa order received!",
-      `Order ID: ${orderId}`,
-      `Customer: ${customerName}`,
-      `Phone: ${customerPhone}`,
-      `Email: ${customerEmail}`,
-      `Address: ${formattedAddress}`,
-      `Items: ${itemsSummary || "N/A"}`,
-      `Base Amount: ₹${gst.basePrice.toLocaleString("en-IN")}`,
-      gstLines,
-      `Total Amount: ₹${gst.totalPrice.toLocaleString("en-IN")}`,
-      ...(isCod
-        ? [
-            `COD fee: ₹${codFee.toLocaleString("en-IN")}`,
-            `COLLECT ON DELIVERY: ₹${(gst.totalPrice + codFee).toLocaleString("en-IN")}`,
-          ]
-        : []),
-    ].join("\n");
-
-    // Customer-facing item lines show "MRP ₹X, Y% off" per line when
-    // that item's category has a discount % configured -- the real
-    // price paid (item.price) is unaffected either way.
-    let mrpSubtotal = 0;
-    const itemLines = orderItems.length
-      ? orderItems
-          .map((item) => {
-            const lineTotal = item.price * item.quantity;
-            const slashed = calculateSlashedPrice(lineTotal, categoryDiscounts[item.category ?? ""]);
-            mrpSubtotal += slashed ? slashed.originalPrice : lineTotal;
-            return slashed
-              ? `  ${item.name} x${item.quantity} (MRP ₹${slashed.originalPrice.toLocaleString("en-IN")}, ${slashed.discountPercent}% off)`
-              : `  ${item.name} x${item.quantity}`;
-          })
-          .join("\n")
-      : "  N/A";
-    const itemsSubtotalReal = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const hasMrpSavings = mrpSubtotal > itemsSubtotalReal;
-    const savingsLine = hasMrpSavings
-      ? `You Saved: ₹${(mrpSubtotal - itemsSubtotalReal).toLocaleString("en-IN")} (${Math.round(((mrpSubtotal - itemsSubtotalReal) / mrpSubtotal) * 100)}% off MRP)\n`
-      : "";
-
-    customerMessage = [
-      "🧾 *TOHFA — Order Invoice*",
-      `GSTIN: ${BUSINESS_GSTIN}`,
-      "",
-      `Hi ${customerName}, thank you for your order!`,
-      `Order ID: ${orderId}`,
-      `Date: ${new Date().toLocaleString("en-IN")}`,
-      "",
-      "Items:",
-      itemLines,
-      "",
-      `${savingsLine}Base Amount: ₹${gst.basePrice.toLocaleString("en-IN")}`,
-      gstLines,
-      ...(isCod
-        ? [
-            `COD fee: ₹${codFee.toLocaleString("en-IN")}`,
-            `*Amount to pay on delivery: ₹${(gst.totalPrice + codFee).toLocaleString("en-IN")}*`,
-            "(Please keep the exact amount ready for the delivery partner.)",
-          ]
-        : [`Total Amount Paid: ₹${gst.totalPrice.toLocaleString("en-IN")}`]),
-      "",
-      "Shipping to:",
-      formattedAddress,
-      "",
-      "↩️ *Cancellation & Refund Policy:* As each piece is handcrafted, we don't accept returns for change of mind after dispatch. For damaged, defective, or incorrect items, contact us within 48 hours of delivery along with a continuous, unedited unboxing video (starting before the parcel is opened) as proof.",
-      "रद्दीकरण और धनवापसी नीति: डिस्पैच के बाद मन बदलने पर रिटर्न स्वीकार नहीं होगा। क्षतिग्रस्त, दोषपूर्ण या गलत उत्पाद के लिए डिलीवरी के 48 घंटों में बिना एडिट की गई अनबॉक्सिंग वीडियो के साथ संपर्क करें।",
-      `Full policy: ${SITE_URL}/refunds`,
-      "",
-      `📄 View / print your invoice any time: ${SITE_URL}/success?order_id=${encodeURIComponent(orderId)}`,
-      "",
-      `Any questions? Reply here on WhatsApp (+${businessWhatsappNumber}) any time.`,
-    ].join("\n");
   } catch (buildErr) {
     console.error("Order summary build failed:", buildErr);
   }
 
-  // 2. Best-effort WhatsApp alerts (Green API) -- one to the store's own
-  // WhatsApp number, one to the customer's WhatsApp number entered at
-  // checkout. Silently no-ops until GREEN_API_URL / GREEN_API_ID_INSTANCE
-  // / GREEN_API_TOKEN_INSTANCE are set, so a missing/failed send never
-  // blocks order confirmation. Note: the free Green API "Developer"
-  // instance only supports a handful of distinct chats per month, so
-  // customer-side delivery may stop working past that quota.
-  if (notify && businessMessage && customerMessage) {
-    // Lead with a photo of the first item that has one -- WhatsApp
-    // renders it as an image message with the order summary as the
-    // caption underneath, instead of a bare wall of text.
-    const heroImage = orderItems.find((item) => item.image_url)?.image_url ?? undefined;
-    try {
-      await Promise.all([
-        sendWhatsappMessage(businessWhatsappNumber, businessMessage, heroImage),
-        sendOrderConfirmedWhatsapp(customerPhone, customerMessage, heroImage, {
-          customerName,
-          orderId,
-          // gst is set in the same try block that builds customerMessage
-          // above -- non-null whenever we reach here, but typed nullable
-          // (it starts as null) so TS can't narrow that from the truthy
-          // check on customerMessage alone.
-          totalAmount: gst?.totalPrice ?? 0,
-          invoiceUrl: `${SITE_URL}/success?order_id=${encodeURIComponent(orderId)}`,
-        }),
-      ]);
-    } catch (waError) {
-      console.error("WhatsApp dispatch skip:", waError);
-    }
-
-    // Copy the same order summary to any supplier numbers attached to
-    // the products in this order (migration 0046). Best-effort, one by
-    // one, never blocks -- the business + customer sends above already
-    // ran.
-    if (orderSupplierNumbers.length > 0) {
-      const results = await Promise.allSettled(
-        orderSupplierNumbers.map((n) => sendWhatsappMessage(n, businessMessage, heroImage))
-      );
-      results.forEach((r, i) => {
-        if (r.status === "rejected")
-          console.error(`Supplier order WhatsApp to ${orderSupplierNumbers[i]} failed:`, r.reason);
-      });
+  // 2. Best-effort WhatsApp alerts -- one to the store's own number, one to
+  // the customer's number entered at checkout, and a copy of the store alert
+  // to any supplier numbers attached to the ordered products (migration
+  // 0046). Each send settles on its own, so one bad number or an unapproved
+  // template never costs the others, and none blocks order confirmation.
+  if (notify && gst) {
+    const invoiceUrl = `${SITE_URL}/success?order_id=${encodeURIComponent(orderId)}`;
+    const alert = {
+      orderId,
+      customerName: String(customerName),
+      customerPhone: String(customerPhone),
+      address: formattedAddress,
+      items: itemsSummary,
+      amount: gst.totalPrice + codFee,
+      isCod,
+      invoiceUrl,
+    };
+    const results = await Promise.allSettled([
+      sendOrderConfirmedWhatsapp(customerPhone, { customerName, orderId, totalAmount: gst.totalPrice, invoiceUrl }),
+      ...[businessWhatsappNumber, ...orderSupplierNumbers].map((n) => sendBusinessNewOrderWhatsapp(n, alert)),
+    ]);
+    for (const r of results) {
+      if (r.status === "rejected") console.error("Order WhatsApp send failed:", r.reason);
     }
 
     // 3. Best-effort order confirmation emails (Resend) -- one to the
@@ -900,13 +803,7 @@ async function sendOrderEmails(params: {
 // `extraNumbers` -- the attached supplier numbers for this product, if any
 // (migration 0046). They get the same alert as the business number.
 async function sendLowStockAlert(productName: string | number, remaining: number, extraNumbers: string[] = []) {
-  const message = [
-    "Low stock alert!",
-    `Product: ${productName}`,
-    `Remaining units: ${remaining}`,
-    remaining === 0 ? "This item is now OUT OF STOCK." : "Consider restocking soon.",
-  ].join("\n");
-  await fanOutAlert(message, extraNumbers);
+  await fanOutAlert((n) => sendLowStockAlertWhatsapp(n, String(productName), remaining), extraNumbers);
 }
 
 // Fired when a captured order asked for more units of an item than were in
@@ -919,23 +816,14 @@ async function sendOversellAlert(
   available: number,
   extraNumbers: string[] = []
 ) {
-  const inStock = Math.max(0, available);
-  const message = [
-    "⚠️ OVERSELL — action needed",
-    `Product: ${productName}`,
-    `Ordered: ${ordered} unit(s)`,
-    `In stock when the order landed: ${inStock}`,
-    `Short by: ${ordered - inStock} unit(s)`,
-    "Payment is real and the order is recorded. Restock, split-ship, or refund the shortfall.",
-  ].join("\n");
-  await fanOutAlert(message, extraNumbers);
+  await fanOutAlert((n) => sendOversellAlertWhatsapp(n, String(productName), ordered, Math.max(0, available)), extraNumbers);
 }
 
-// Send a plain-text alert to the main business number plus any extra
-// (supplier) numbers -- each best-effort, none blocking the others.
-async function fanOutAlert(message: string, extraNumbers: string[]) {
+// Send one alert to the main business number plus any extra (supplier)
+// numbers -- each best-effort, none blocking the others.
+async function fanOutAlert(send: (phone: string) => Promise<void>, extraNumbers: string[]) {
   const targets = [process.env.BUSINESS_WHATSAPP_NUMBER || "916302672351", ...extraNumbers];
-  const results = await Promise.allSettled(targets.map((n) => sendWhatsappMessage(n, message)));
+  const results = await Promise.allSettled(targets.map(send));
   results.forEach((r, i) => {
     if (r.status === "rejected") console.error(`Alert WhatsApp to ${targets[i]} failed:`, r.reason);
   });

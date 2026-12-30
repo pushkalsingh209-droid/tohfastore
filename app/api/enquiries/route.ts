@@ -33,8 +33,7 @@ const SITE_URL = "https://tohfaonline.com";
 
 // A handful of enquiry pings per visitor per hour is plenty for the
 // legitimate case (browsing a few products, clicking Chat on each); well
-// short of what the free Green API tier's message volume can absorb even
-// under repeat clicking.
+// short of running up a real messaging bill even under repeat clicking.
 const NOTIFY_RATE_LIMIT_BUCKET = "enquiry-notify";
 const NOTIFY_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const NOTIFY_RATE_LIMIT_MAX_ATTEMPTS = 10;
