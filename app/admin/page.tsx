@@ -168,7 +168,7 @@ function AdminDashboard() {
       setSettings(settingsRes.value.settings);
       const lastKeepalive = settingsRes.value.settings?.last_keepalive_at;
       setKeepaliveStale(
-        Boolean(lastKeepalive) && Date.now() - new Date(lastKeepalive).getTime() > 90 * 60 * 1000
+        Boolean(lastKeepalive) && Date.now() - new Date(lastKeepalive).getTime() > 30 * 60 * 60 * 1000
       );
       const lastAbandoned = settingsRes.value.settings?.last_abandoned_checkout_run_at;
       setAbandonedCheckoutStale(

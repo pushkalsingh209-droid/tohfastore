@@ -101,7 +101,7 @@ export async function POST(req: Request) {
     if (error) return serverErrorResponse("Lead insert failed", error);
 
     // Best-effort auto follow-up -- never blocks the lead submission itself
-    // (a WhatsApp/Green API hiccup shouldn't make the visitor's form
+    // (a WhatsApp provider hiccup shouldn't make the visitor's form
     // submission fail). Only fires when a phone number was captured, and
     // never for checkout_started -- that number just received an OTP code
     // seconds ago, and "thanks for downloading the catalogue" makes no
@@ -127,9 +127,9 @@ export async function POST(req: Request) {
               : undefined;
           await sendLeadProductEnquiryWhatsapp(phone, enquiryProduct);
         } else if (source === "corporate_gifting") {
-          await sendLeadCorporateGiftingWhatsapp(phone, firstName, "auto");
+          await sendLeadCorporateGiftingWhatsapp(phone, firstName);
         } else {
-          await sendLeadCatalogueDownloadWhatsapp(phone, firstName, "auto");
+          await sendLeadCatalogueDownloadWhatsapp(phone, firstName);
         }
         await supabase.from("leads").update({ contacted: true, contacted_at: new Date().toISOString() }).eq("id", inserted.id);
       } catch (waError) {

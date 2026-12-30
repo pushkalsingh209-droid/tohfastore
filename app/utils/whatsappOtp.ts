@@ -12,7 +12,7 @@
 // bypassed by skipping the client-side UI.
 import crypto from "crypto";
 import { supabaseAdmin as supabase } from "@/app/utils/supabaseAdmin";
-import { sendOtpWhatsapp, isActiveWhatsappProviderConfigured } from "@/app/utils/msg91Whatsapp";
+import { sendOtpWhatsapp, isMsg91WhatsappConfigured } from "@/app/utils/msg91Whatsapp";
 import { normalizeIndianPhone } from "@/app/utils/phone";
 
 const CODE_LENGTH = 6;
@@ -75,7 +75,7 @@ export async function sendOtp(rawPhone: string, ip: string): Promise<{ ok: true 
   // configured (by design, elsewhere it's a best-effort notification) --
   // here a silent no-op would leave the customer stuck waiting for a code
   // that never arrives, so it's checked explicitly rather than relied on.
-  if (!isActiveWhatsappProviderConfigured()) {
+  if (!isMsg91WhatsappConfigured()) {
     return { ok: false, error: "WhatsApp verification isn't available right now -- please try again shortly or contact us on WhatsApp directly." };
   }
 

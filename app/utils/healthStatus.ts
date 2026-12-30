@@ -11,14 +11,13 @@ export const HEALTH_SETTING_KEYS = [
   "last_keepalive_at",
   "last_abandoned_checkout_run_at",
   "last_review_reminder_run_at",
-  "last_greenapi_state",
 ] as const;
 
 // A heartbeat that has NEVER been stamped (null) is not reported: a fresh
 // deploy / newly added job shouldn't page the owner before its first run.
 // Same "Boolean(last) && stale" rule the admin Overview uses.
 const STALE_AFTER_MS: Record<string, number> = {
-  last_keepalive_at: 90 * MIN,
+  last_keepalive_at: 30 * HOUR,
   last_abandoned_checkout_run_at: 3 * HOUR,
   last_review_reminder_run_at: 30 * HOUR,
 };
@@ -31,8 +30,5 @@ export function evaluateHealth(settings: Record<string, string | null | undefine
     const t = new Date(raw).getTime();
     if (Number.isFinite(t) && nowMs - t > maxAge) issues.push(`${key.replace(/^last_|_at$/g, "")}_stale`);
   }
-  const wa = settings.last_greenapi_state;
-  // "skipped" = Green API env not configured; "" / unset = not yet stamped.
-  if (wa && wa !== "skipped" && wa !== "authorized") issues.push("greenapi_not_authorized");
   return issues;
 }

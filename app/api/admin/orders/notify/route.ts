@@ -28,7 +28,6 @@ import {
 } from "@/app/utils/referralCoupon";
 import { asCustomerDetails, asOrderItems } from "@/app/utils/orderTypes";
 import {
-  buildStatusWhatsappMessage,
   buildStatusEmailHtml,
   statusEmailSubject,
   cleanNotifyComment,
@@ -36,12 +35,7 @@ import {
   SITE_URL,
   CONTACT_INBOX,
 } from "@/app/utils/orderNotifications";
-import {
-  activeWhatsappProvider,
-  hasMsg91OrderStatusTemplate,
-  sendOrderStatusWhatsapp,
-  type OrderStatusMsg91Input,
-} from "@/app/utils/msg91Whatsapp";
+import { isMsg91WhatsappConfigured, sendOrderStatusWhatsapp, type OrderStatusMsg91Input } from "@/app/utils/msg91Whatsapp";
 
 type ChannelResult = "sent" | "skipped" | "failed";
 
@@ -130,58 +124,30 @@ export async function POST(req: Request) {
       referralCode: referralCoupon?.code,
       referralDiscountPercent: referralCoupon?.discountPercent,
     };
-    // Same wording to every channel below (customer, extra numbers, supplier
-    // copies) -- one build, not three. Used for the Green API path and for
-    // the email HTML regardless of provider; the MSG91 path builds its own
-    // sequence of template sends instead (see msg91Input below).
-    const messageText = buildStatusWhatsappMessage(input);
-
-    // "processing" (the rare manual re-notify for a still-processing order,
-    // distinct from the automatic order_confirmed send at order-creation
-    // time) has no approved MSG91 template -- falls back to Green API for
-    // that status even when WHATSAPP_PROVIDER=msg91.
-    const useMsg91 = activeWhatsappProvider() === "msg91" && hasMsg91OrderStatusTemplate(status);
-    const msg91Input: OrderStatusMsg91Input | null = useMsg91
-      ? {
-          status,
-          orderId,
-          courierName,
-          awbNumber,
-          invoiceUrl: invoiceUrl(orderId),
-          reviewUrl,
-          comment: cleanComment || undefined,
-          referralCode: referralCoupon?.code,
-          referralDiscountPercent: referralCoupon?.discountPercent,
-        }
-      : null;
+    // Same template sequence to every WhatsApp recipient below (customer,
+    // extra numbers, supplier copies). An unconfigured sender no-ops, so it is
+    // checked up front to report "skipped" rather than a false "sent".
+    const canWhatsapp = isMsg91WhatsappConfigured();
+    const msg91Input: OrderStatusMsg91Input = {
+      status,
+      orderId,
+      courierName,
+      awbNumber,
+      invoiceUrl: invoiceUrl(orderId),
+      reviewUrl,
+      comment: cleanComment || undefined,
+      referralCode: referralCoupon?.code,
+      referralDiscountPercent: referralCoupon?.discountPercent,
+    };
 
     let whatsapp: ChannelResult = "skipped";
     let email: ChannelResult = "skipped";
 
     // --- WhatsApp (best-effort) ---
     try {
-      if (customerPhone) {
-        if (msg91Input) {
-          await sendOrderStatusWhatsapp(normalizeIndianPhone(String(customerPhone)), msg91Input);
-          whatsapp = "sent";
-        } else {
-          const greenApiUrl = process.env.GREEN_API_URL;
-          const greenApiIdInstance = process.env.GREEN_API_ID_INSTANCE;
-          const greenApiTokenInstance = process.env.GREEN_API_TOKEN_INSTANCE;
-          if (greenApiUrl && greenApiIdInstance && greenApiTokenInstance) {
-            const chatId = `${normalizeIndianPhone(String(customerPhone))}@c.us`;
-            const res = await fetch(
-              `${greenApiUrl}/waInstance${greenApiIdInstance}/sendMessage/${greenApiTokenInstance}`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ chatId, message: messageText }),
-              }
-            );
-            whatsapp = res.ok ? "sent" : "failed";
-            if (!res.ok) console.error("Notify WhatsApp failed:", await res.text());
-          }
-        }
+      if (customerPhone && canWhatsapp) {
+        await sendOrderStatusWhatsapp(normalizeIndianPhone(String(customerPhone)), msg91Input);
+        whatsapp = "sent";
       }
     } catch (waError) {
       whatsapp = "failed";
@@ -191,41 +157,13 @@ export async function POST(req: Request) {
     // --- Extra numbers (best-effort) --- optional, ad-hoc, admin-typed
     // courtesy copies of this one send (see file header + extraNotifyNumbers.ts).
     // Independent of the customer WhatsApp outcome above: still attempted even
-    // if that one failed, since these are different recipients on the same
-    // Green API instance.
-    const extraResults: { number: string; result: ChannelResult }[] = [];
-    if (extraNumbers.length > 0) {
-      try {
-        if (msg91Input) {
-          const settled = await Promise.allSettled(extraNumbers.map((n) => sendOrderStatusWhatsapp(n, msg91Input)));
-          settled.forEach((r, i) =>
-            extraResults.push({ number: extraNumbers[i], result: r.status === "fulfilled" ? "sent" : "failed" })
-          );
-        } else {
-          const greenApiUrl = process.env.GREEN_API_URL;
-          const greenApiIdInstance = process.env.GREEN_API_ID_INSTANCE;
-          const greenApiTokenInstance = process.env.GREEN_API_TOKEN_INSTANCE;
-          if (greenApiUrl && greenApiIdInstance && greenApiTokenInstance) {
-            const settled = await Promise.allSettled(
-              extraNumbers.map((n) =>
-                fetch(`${greenApiUrl}/waInstance${greenApiIdInstance}/sendMessage/${greenApiTokenInstance}`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ chatId: `${n}@c.us`, message: messageText }),
-                })
-              )
-            );
-            settled.forEach((r, i) =>
-              extraResults.push({ number: extraNumbers[i], result: r.status === "fulfilled" && r.value.ok ? "sent" : "failed" })
-            );
-          } else {
-            extraNumbers.forEach((n) => extraResults.push({ number: n, result: "skipped" }));
-          }
-        }
-      } catch (extraError) {
-        console.error("Notify extra numbers error:", extraError);
-        extraNumbers.forEach((n) => extraResults.push({ number: n, result: "failed" }));
-      }
+    // if that one failed, since these are different recipients.
+    let extraResults: { number: string; result: ChannelResult }[] = [];
+    if (canWhatsapp) {
+      const settled = await Promise.allSettled(extraNumbers.map((n) => sendOrderStatusWhatsapp(n, msg91Input)));
+      extraResults = settled.map((r, i) => ({ number: extraNumbers[i], result: r.status === "fulfilled" ? "sent" : "failed" }));
+    } else {
+      extraResults = extraNumbers.map((n) => ({ number: n, result: "skipped" }));
     }
 
     // --- Email (best-effort) --- no-ops without RESEND_API_KEY or a real
@@ -258,10 +196,7 @@ export async function POST(req: Request) {
       const pids = asOrderItems(order.items)
         .map((i) => Number(i.id))
         .filter((n) => Number.isFinite(n) && n > 0);
-      const greenApiUrl = process.env.GREEN_API_URL;
-      const greenApiIdInstance = process.env.GREEN_API_ID_INSTANCE;
-      const greenApiTokenInstance = process.env.GREEN_API_TOKEN_INSTANCE;
-      if (pids.length > 0 && (msg91Input || (greenApiUrl && greenApiIdInstance && greenApiTokenInstance))) {
+      if (pids.length > 0 && canWhatsapp) {
         const businessNumber = process.env.BUSINESS_WHATSAPP_NUMBER || "916302672351";
         const [{ data: prodRows }, { data: liveRows }] = await Promise.all([
           supabase.from("products").select("supplier_numbers").in("id", pids),
@@ -273,23 +208,10 @@ export async function POST(req: Request) {
           liveNumbers,
           businessNumber
         );
-        if (msg91Input) {
-          const results = await Promise.allSettled(
-            targets.map((n) => sendOrderStatusWhatsapp(normalizeIndianPhone(n), msg91Input))
-          );
-          suppliersNotified = results.filter((r) => r.status === "fulfilled").length;
-        } else {
-          const results = await Promise.allSettled(
-            targets.map((n) =>
-              fetch(`${greenApiUrl}/waInstance${greenApiIdInstance}/sendMessage/${greenApiTokenInstance}`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ chatId: `${normalizeIndianPhone(n)}@c.us`, message: messageText }),
-              })
-            )
-          );
-          suppliersNotified = results.filter((r) => r.status === "fulfilled" && r.value.ok).length;
-        }
+        const results = await Promise.allSettled(
+          targets.map((n) => sendOrderStatusWhatsapp(normalizeIndianPhone(n), msg91Input))
+        );
+        suppliersNotified = results.filter((r) => r.status === "fulfilled").length;
       }
     } catch (supplierError) {
       console.error("Notify supplier copies error:", supplierError);
